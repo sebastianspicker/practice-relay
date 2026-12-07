@@ -98,8 +98,6 @@ evidence export, and media upload through the code, and ends with a code map.
 ## Quick start
 
 Requirements: **Node.js 24 LTS** and **pnpm 9.15.0** through Corepack.
-Read the [known limitations](ALPHA_KNOWN_ISSUES.md) for current
-limitations and workarounds.
 
 ```bash
 corepack enable
