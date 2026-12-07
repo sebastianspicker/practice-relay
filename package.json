@@ -28,7 +28,7 @@
   "devDependencies": {
     "@practice-relay/work-record": "workspace:*",
     "@practice-relay/handoff": "workspace:*",
-    "@types/node": "^22.10.2",
+    "@types/node": "^26.6.11",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "playwright-core": "^1.63.0",
