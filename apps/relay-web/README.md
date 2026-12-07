@@ -61,25 +61,37 @@ memory, and JSON import/export is manual.
 
 ## Movement to handoff
 
-Movement, Evidence, and Handoff share the selected WorkRecord. Movement supports
-canonical Motif editing, time anchors, reorder, undo/redo, and manual JSON
-import/export. Reference media can be previewed locally or fetched from an
-authorized record; the preview control never uploads a local video. The original
-standalone workbench remains available for its other workflows.
+Movement, Evidence, and Handoff share the selected WorkRecord.
 
-Use in handoff asks for explicit represented subjects, stores an immutable JSON
-version through the existing media API, registers its evidence, and attaches an
-MvEI track. Hash-derived identifiers let an unchanged document resume after a
-partial failure. The latest movement notation reference opens on record selection
-when hosted by the configured API; external references stay in the record and can
-be imported manually. Drafts stay in memory and are cleared on sign out.
+Movement:
 
-Handoff evaluates every stored artifact against an exact purpose and destination.
-Unsaved movement changes and local package selections do not change that export.
-Faculty/admin members may record a permission obtained elsewhere; this interface
-does not collect or verify consent. A successful evidence export downloads the
-API's RO-Crate metadata file; it does not bundle media or deliver to the
-destination.
+- supports canonical Motif editing, time anchors, reorder, undo/redo, and manual
+  JSON import/export;
+- previews reference media locally or fetches it from an authorized record; the
+  preview control never uploads a local video;
+- leaves the original standalone workbench available for its other workflows.
+
+Use in handoff:
+
+- asks for explicit represented subjects;
+- stores an immutable JSON version through the existing media API, registers its
+  evidence, and attaches an MvEI track;
+- uses hash-derived identifiers, so an unchanged document can resume after a
+  partial failure;
+- opens the latest movement notation reference on record selection when hosted
+  by the configured API; external references stay in the record and can be
+  imported manually;
+- keeps drafts in memory and clears them on sign out.
+
+Handoff:
+
+- evaluates every stored artifact against an exact purpose and destination;
+- ignores unsaved movement changes and local package selections, so they do not
+  change that export;
+- lets faculty/admin members record a permission obtained elsewhere; this interface
+  does not collect or verify consent;
+- downloads the API's RO-Crate metadata file on a successful evidence export; it
+  does not bundle media or deliver to the destination.
 
 Use `?demo=1` for the isolated synthetic studio example. Its generated rehearsal
 still is artwork, not playable footage or participant evidence, and its
