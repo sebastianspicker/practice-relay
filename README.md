@@ -1,5 +1,7 @@
 # Practice Relay
 
+> **Archived research project.** This repository is no longer maintained and is provided "as is", without warranty or support. This project was part of a research project on policy-aware handoffs of research data in artistic research, packaging evidence, participants and permitted uses as RO-Crate. **Alternatives:** [Describo](https://describo.github.io/), [Crate-O](https://github.com/Language-Research-Technology/crate-o), [ro-crate-py](https://github.com/ResearchObject/ro-crate-py), [RDMO](https://rdmorganiser.github.io/). See [Alternatives](#alternatives).
+
 **A local-first workspace for policy-aware WorkRecord handoffs.**
 
 Practice Relay keeps the parts of a handoff that usually scatter across systems
@@ -13,11 +15,11 @@ explicitly lossy interoperability projection that names what it left out.
 <details>
 <summary>Status and limitations</summary>
 
-**Project status:** Practice Relay is an independent experimental project exploring policy-aware
-handoffs of work records, evidence and media. Developed independently alongside my main
-professional work. Version `0.4.0-alpha.1` is a source candidate for local evaluation and
-adaptation, not a ready-to-use service or completed institutional pilot. Use demo accounts and
-sample material during evaluation.
+**Project status: archived research project.** This project was part of a research project on
+policy-aware handoffs of research data in artistic research, packaging evidence, participants
+and permitted uses as RO-Crate. It is no longer maintained and is provided "as is". Review and
+test it before reuse; you are responsible for adapting it to your needs. Use demo accounts and
+sample material only.
 
 **Disclaimer.** Package integrity and recorded permissions do not themselves authorize
 disclosure or establish institutional compliance. Check participant consent, permitted purposes,
@@ -96,8 +98,8 @@ evidence export, and media upload through the code, and ends with a code map.
 ## Quick start
 
 Requirements: **Node.js 24 LTS** and **pnpm 9.15.0** through Corepack.
-Testers: read the [alpha known issues](ALPHA_KNOWN_ISSUES.md) for current
-limitations, workarounds, and how to report problems.
+Read the [known limitations](ALPHA_KNOWN_ISSUES.md) for current
+limitations and workarounds.
 
 ```bash
 corepack enable
@@ -172,6 +174,17 @@ pnpm check:all
 - [MvEI guide](docs/movement/README.md) — schemas, applications, and toolkit
 - [Testing](docs/testing.md) and [Contributing](CONTRIBUTING.md)
 - [Alpha limits](docs/ALPHA.md), [Security](SECURITY.md), and [Releasing](RELEASING.md)
+
+## Alternatives
+
+These maintained projects cover similar ground.
+
+| Project | What it is | Type | Link |
+|---|---|---|---|
+| Describo | RO-Crate metadata editor | open source | [describo.github.io](https://describo.github.io/) |
+| Crate-O | Browser-based RO-Crate editor | open source | [github.com](https://github.com/Language-Research-Technology/crate-o) |
+| ro-crate-py | Python library for creating and reading RO-Crates | open source | [github.com](https://github.com/ResearchObject/ro-crate-py) |
+| RDMO | Research data management planning (not an RO-Crate tool) | open source | [rdmorganiser.github.io](https://rdmorganiser.github.io/) |
 
 ## License
 

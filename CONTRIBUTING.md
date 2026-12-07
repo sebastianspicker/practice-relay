@@ -1,5 +1,7 @@
 # Contributing
 
+> **This repository is archived.** It no longer accepts issues, pull requests or security reports, and no fixes will be released. You are welcome to fork it; see [ARCHIVE.md](ARCHIVE.md).
+
 Thanks for looking at Practice Relay. Contributions can touch Practice Relay,
 MvEI, MvEI Workbench, or the shared WorkRecord contracts. Keep those product
 boundaries visible in code, tests, and documentation.

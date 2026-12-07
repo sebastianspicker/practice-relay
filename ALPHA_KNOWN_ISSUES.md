@@ -1,5 +1,7 @@
 # Practice Relay 0.4.0-alpha.1: known issues for testers
 
+> Written for alpha testers before the repository was archived. The limitations below still apply; no fixes will follow.
+
 Thank you for testing this alpha. It is a local evaluation build: everything
 runs on your own machine, on synthetic data, with demo accounts. It is not a
 hosted service, and nothing you do in it reaches a real learning platform.
