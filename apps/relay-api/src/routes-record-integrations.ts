@@ -96,13 +96,16 @@ const saveOtioImport = async (
 ): Promise<void> => {
   const imported = attemptRequestValue(ctx.res, () => importOtioToRecordParts(body));
   if (!imported.ok) return;
+  let added = { tracks: 0, takes: 0 };
   try {
     const saved = await mutateRecord(ctx, recordId, (latest) => {
     let next = latest;
+    added = { tracks: 0, takes: 0 };
     for (const track of imported.value.tracks) {
       if (!next.tracks.some((existing) => existing.id === track.id)) {
         assertTrack(track);
         next = transitionWorkRecord(next, { type: "add-track", track });
+        added.tracks += 1;
       }
     }
     for (const take of imported.value.takes) {
@@ -112,17 +115,19 @@ const saveOtioImport = async (
         next = transitionWorkRecord(next, {
           type: "add-take", take: { id: take.id, label: take.label },
         });
+        added.takes += 1;
       }
     }
     return next;
     }, { mutations: ["import"], kind: "import" });
     sendJson(ctx.res, 200, {
       ok: true,
-      imported: {
-        tracks: imported.value.tracks.length,
-        takes: imported.value.takes.length,
-        durationMs: imported.value.durationMs,
+      imported: added,
+      skipped: {
+        tracks: imported.value.tracks.length - added.tracks,
+        takes: imported.value.takes.length - added.takes,
       },
+      sourceDurationMs: imported.value.durationMs,
       warnings: imported.value.warnings,
       record: saved,
     });
@@ -194,6 +199,10 @@ const serveWorkRecordExport = async (
   const body = await readJson<{ format?: string }>(ctx.req);
   const current = await requireMutationAccess(ctx, recordId, "export");
   if (!current) return;
+  if (body.format !== undefined && body.format !== "json" && body.format !== "zip") {
+    sendProblem(ctx.res, 400, "Bad Request", "format must be json or zip");
+    return;
+  }
   const { record } = current;
   try {
     const pkg = asWorkRecordValidation(() => packageExport(record, body.format, ctx.runtime.repoRoot));
@@ -228,7 +237,7 @@ const serveShare = async (
   const { record } = current;
   try {
     asWorkRecordValidation(() => authorizeShare(record));
-    sendJson(ctx.res, 200, { ok: true, recordId: record.id, shared: true });
+    sendJson(ctx.res, 200, { ok: true, recordId: record.id, releasable: true });
   } catch (err) {
     sendOperationError(ctx.res, err);
   }

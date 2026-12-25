@@ -7,7 +7,7 @@ import { DEFAULT_MAX_MEDIA_OBJECT_BYTES, DEFAULT_MAX_MEDIA_RECORD_BYTES, MediaAd
 import { createFilesystemObjectStore, createMemoryObjectStore } from "./object-store.js";
 import { createObjectStoreFromEnv } from "./s3-store.js";
 import { prepareStorageRoot, readStorageFile, safeId, writeStorageFile } from "./media-safety.js";
-import { stageReadable, TransferGate, verifiedDownloadStage } from "./staging.js";
+import { removeStaleTemporaries, stageReadable, TransferGate, verifiedDownloadStage } from "./staging.js";
 import { scanFilesystemMediaInventory } from "./inventory.js";
 
 type LocalUpload = {
@@ -61,10 +61,11 @@ export function createMediaStoreOnObjectStore(objectStore: ObjectStorageAdapter,
   const stateKey = "__media-state.json";
 
   const deleteObjectArtifacts = async (storageKey: string): Promise<void> => {
-    await objectStore.deleteObject(storageKey);
+    // Sidecar first: a crash in between leaves a tracked object, not metadata without one.
     if (stateRoot && objectStore.backend === "fs") {
       await objectStore.deleteObject(`${storageKey}.meta.json`);
     }
+    await objectStore.deleteObject(storageKey);
   };
 
   const persist = (): void => {
@@ -106,6 +107,7 @@ export function createMediaStoreOnObjectStore(objectStore: ObjectStorageAdapter,
     rootDir, backend: objectStore.backend, limits,
     async initialize() {
       await objectStore.checkHealth?.();
+      await removeStaleTemporaries(stagingRoot);
       if (!stateRoot || !stateRealRoot) return;
       const raw = readStorageFile(stateRoot, stateRealRoot, stateKey);
       if (raw) {
@@ -120,7 +122,10 @@ export function createMediaStoreOnObjectStore(objectStore: ObjectStorageAdapter,
         ...metas.keys(),
         ...[...uploads.values()].map((upload) => upload.reservation.storageKey),
       ]);
-      const legacy = await scanFilesystemMediaInventory(stateRoot, { knownStorageKeys });
+      const legacy = await scanFilesystemMediaInventory(stateRoot, {
+        knownStorageKeys,
+        onFinderFile: (file) => console.warn(`media store: ignored ${file} in the media root`),
+      });
       for (const entry of legacy.entries) if (!metas.has(entry.storageKey)) metas.set(entry.storageKey, entry);
       persist();
     },
@@ -184,7 +189,13 @@ export function createMediaStoreOnObjectStore(objectStore: ObjectStorageAdapter,
       try {
         await objectStore.putFile(upload.reservation.storageKey, staged.path, { contentType: upload.input.contentType, byteSize: staged.byteSize, sha256: staged.sha256, signal });
       } finally { clearInterval(timer); activeControllers.delete(controller); }
-      assertOwned(upload.reservation);
+      try {
+        assertOwned(upload.reservation);
+      } catch (error) {
+        // The lease ended during the transfer, so nothing else will remove these bytes.
+        await deleteObjectArtifacts(upload.reservation.storageKey).catch(() => undefined);
+        throw error;
+      }
       upload.state = "object_ready";
       persist();
       return { storageKey: upload.reservation.storageKey, recordId: upload.input.recordId, takeId: upload.input.takeId, contentType: upload.input.contentType, originalName: upload.input.originalName, byteSize: staged.byteSize, sha256: staged.sha256, createdAt: new Date().toISOString() };

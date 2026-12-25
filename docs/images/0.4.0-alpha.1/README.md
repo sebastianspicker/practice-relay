@@ -5,8 +5,8 @@ local surfaces and captures them with Playwright:
 
 | File | Surface |
 | --- | --- |
-| `relay-web-movement.png` | Practice Relay workspace, synthetic `?demo=1` record |
-| `relay-web-handoff.png` | Practice Relay handoff review, synthetic `?demo=1` record |
+| `relay-web-handoff.png` | Practice Relay handoff, synthetic `?demo=1` record |
+| `relay-web-movement.png` | Practice Relay movement view, synthetic `?demo=1` record |
 | `mvei-workbench.png` | MvEI Workbench local authoring surface |
 | `mvei-schema-site.png` | MvEI schema and corpus reference site |
 

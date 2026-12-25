@@ -1,0 +1,13 @@
+{
+  "name": "@practice-relay/design",
+  "version": "0.4.0-alpha.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Shared visual foundation for the Practice Relay and MvEI browser surfaces: tokens, base styles, fonts, and marks.",
+  "type": "module",
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./base.css": "./base.css"
+  },
+  "files": ["tokens.css", "base.css", "fonts", "marks"]
+}

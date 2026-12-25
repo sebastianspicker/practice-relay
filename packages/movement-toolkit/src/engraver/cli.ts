@@ -7,6 +7,7 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { renderMotifToSvg } from "./index.js";
+import { neutralizeTerminalScalar } from "../reference-reader/index.mjs";
 
 function main() {
   const input = process.argv[2];
@@ -15,13 +16,18 @@ function main() {
     console.error("Usage: mvei-engrave <motif.json> [out.svg]");
     process.exit(2);
   }
-  const doc = JSON.parse(readFileSync(resolve(input), "utf8"));
-  const svg = renderMotifToSvg(doc);
-  if (output) {
-    writeFileSync(resolve(output), svg, "utf8");
-    console.log("Wrote", output);
-  } else {
-    process.stdout.write(svg);
+  try {
+    const svg = renderMotifToSvg(JSON.parse(readFileSync(resolve(input), "utf8")));
+    if (output) {
+      writeFileSync(resolve(output), svg, "utf8");
+      console.log("Wrote", neutralizeTerminalScalar(output));
+    } else {
+      process.stdout.write(svg);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`ERROR: ${neutralizeTerminalScalar(message)}`);
+    process.exitCode = 1;
   }
 }
 

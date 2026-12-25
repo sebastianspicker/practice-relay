@@ -10,13 +10,18 @@ export function loadMotif(input) {
     throw new Error("Motif files must be 2 MiB or smaller.");
   }
   const parsed = parseMovementDocument(input);
-  if (parsed.profile !== "mvei-motif") throw new Error("Only Motif documents are editable here. Open Laban subsets in the standalone workbench.");
+  if (parsed.profile !== "mvei-motif") throw new Error("Only Motif documents can be edited here.");
   return structuredClone(parsed);
 }
 
 /** Serialize only a valid canonical document, preserving permitted extension fields. */
 export function emitMotif(document) {
-  return `${JSON.stringify(loadMotif(document), null, 2)}\n`;
+  const valid = loadMotif(document);
+  // A pretty-printed export must stay importable, so large documents fall back to compact JSON.
+  for (const text of [`${JSON.stringify(valid, null, 2)}\n`, JSON.stringify(valid)]) {
+    if (new TextEncoder().encode(text).length <= MAX_MOTIF_BYTES) return text;
+  }
+  throw new Error("This Motif document exceeds the 2 MiB file limit.");
 }
 
 /** Return validation without changing or replacing invalid input. */
@@ -81,6 +86,12 @@ export function createMotifHistory(initial, limit = 60) {
       const validated = loadMotif(next);
       past = [...past, present].slice(-limit);
       present = validated;
+      future = [];
+      return structuredClone(present);
+    },
+    /** Change the present without a new undo step, for the later keystrokes of one edit. */
+    replace(next) {
+      present = loadMotif(next);
       future = [];
       return structuredClone(present);
     },

@@ -463,3 +463,10 @@ it("password verification yields to the event loop and bounds queued derivations
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 68);
   assert.equal(results.filter((result) => result.status === "rejected").length, 32);
 });
+
+it("replacing a password hash ends existing sessions", async () => {
+  const user = (password: string) => [{ userId: "a", displayName: "A", defaultRole: "faculty" as const, passwordHash: createScryptPasswordHash(password) }];
+  const session = await createAuthService("rotation-secret", user("old")).login("a", "old");
+  assert.ok(session);
+  assert.equal(createAuthService("rotation-secret", user("new")).verify(session.token), null);
+});

@@ -216,6 +216,10 @@ nodeTest("an existing lock reports busy without mutating the store", () => withD
     () => resolveLabRsaKeys({ PRACTICE_RELAY_LTI_KEYS_DIR: dir, PRACTICE_RELAY_LTI_GENERATE_RSA: "1" }),
     "ERR_LTI_KEYGEN_BUSY",
   );
+  assert.throws(
+    () => resolveLabRsaKeys({ PRACTICE_RELAY_LTI_KEYS_DIR: dir, PRACTICE_RELAY_LTI_GENERATE_RSA: "1" }),
+    (error) => error.message.includes(lock),
+  );
   assert.equal(readFileSync(lock, "utf8"), "operator lock");
   assert.equal(existsSync(join(dir, "private.pem")), false);
 }));

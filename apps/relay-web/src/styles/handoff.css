@@ -1,93 +1,66 @@
-/**
- * Handoff: one exact use, the permission ledger that decides it, and an honest result.
- * The ledger is the decision column; the action lives under it, never apart from its reasons.
- */
-#handoff-panel h3 { margin-bottom: var(--s3); color: var(--ink-3); font: 600 11px/1.2 var(--sans); font-stretch: var(--narrow); letter-spacing: .1em; text-transform: uppercase; }
-.handoff-heading { display: grid; gap: var(--s2); max-width: 64ch; margin-bottom: var(--s6); }
-.handoff-heading h2 { font-size: var(--t-2xl); }
-.handoff-heading > p:last-child, .handoff-heading > p:not(.kicker) { color: var(--ink-2); }
+/** Handoff: the chosen use, the verdict band, and the permission matrix that explains it. */
+.use { display: grid; gap: var(--s2); max-width: 640px; }
+.use > label { color: var(--ink); font-size: var(--t-md); font-weight: 650; }
+.use select { min-height: 48px; font-size: var(--t-lg); }
+.use-other { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: var(--s3); margin-top: var(--s2); }
+.draft-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin-top: var(--s4); }
 
-/* Layout: use, then evidence, on the left; the ledger holds the right column. */
-.handoff-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 5fr); grid-template-areas: "use ledger" "items ledger"; grid-template-rows: auto 1fr; gap: var(--s6) var(--s7); align-items: start; }
-.intended-use { grid-area: use; }
-.permission-ledger { grid-area: ledger; position: sticky; top: calc(var(--header) + var(--s5)); padding: var(--s5); background: var(--sheet); border: 1px solid var(--rule); }
-.handoff-items { grid-area: items; }
-.use-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); }
-.use-fields input, .policy-entry input[name="purpose"], .policy-entry input[name="destination"] { font-family: var(--mono); font-size: 14px; }
-.intended-use .field-help { margin-top: var(--s3); }
+.verdict { --tone: var(--bg-3); --on-tone: var(--ink); display: grid; grid-template-columns: 112px minmax(0, 1fr); margin-top: var(--s5); border: 2px solid var(--tone); }
+.verdict[data-tone="ready"], .verdict[data-tone="done"] { --tone: var(--granted); --on-tone: var(--bg); }
+.verdict[data-tone="missing"] { --tone: var(--missing); --on-tone: var(--on-missing); }
+.verdict[data-tone="denied"] { --tone: var(--denied); --on-tone: var(--on-denied); }
+.verdict[data-tone="withdrawn"] { --tone: var(--withdrawn); --on-tone: var(--on-withdrawn); }
+.verdict-sign { display: grid; place-items: center; color: var(--on-tone); background: var(--tone); }
+.verdict-sign .icon { width: 56px; height: 56px; stroke-width: 2.4; }
+.verdict-body { display: grid; justify-items: start; gap: var(--s2); padding: var(--s5); }
+.verdict h2 { font-size: var(--t-2xl); }
+.verdict p, .verdict li { max-width: 68ch; }
+.verdict-reason { font-size: var(--t-lg); font-weight: 550; }
+.verdict .primary { margin-top: var(--s3); }
+.verdict ul { margin: var(--s2) 0 0; padding-left: var(--s5); }
+.verdict-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); }
+.more-problems { margin-top: var(--s2); }
 
-/* Evidence list (also used on the result) */
-.handoff-evidence { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--ink); }
-.handoff-evidence li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: var(--s3) 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
-.handoff-evidence .icon { color: var(--ink-3); }
-.handoff-evidence small { display: block; color: var(--ink-3); font: 400 12px/1.4 var(--mono); }
-.reference-state { color: var(--ink-3); font-size: var(--t-xs); text-align: right; }
+.matrix-section { margin-top: var(--s7); }
+.matrix-section h3 { font-size: var(--t-xl); letter-spacing: -.01em; }
+.matrix-section > .help { margin-top: var(--s1); }
+.matrix-scroll, .table-scroll { overflow-x: auto; }
+.matrix-scroll { margin: var(--s4) 0; }
+.matrix { min-width: 100%; border-collapse: separate; border-spacing: 2px; }
+.matrix th, .matrix td { padding: var(--s3) var(--s4); text-align: left; vertical-align: middle; }
+.matrix thead th { vertical-align: bottom; border-bottom: 2px solid var(--ink); font-size: var(--t-sm); font-weight: 550; }
+.matrix thead th + th { min-width: 172px; }
+.person { display: block; font-size: var(--t-md); font-weight: 650; }
+.matrix tbody th { position: sticky; left: 0; min-width: 240px; background: var(--bg-2); font-weight: 400; }
+.item-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.matrix small, .plain-items small, .evidence small { color: var(--ink-3); font-size: var(--t-sm); }
+.matrix td { background: var(--bg-2); }
+.matrix .state { padding: 0; background: none; font-size: 14px; }
+.matrix td[data-state="missing"] { background: var(--missing); }
+.matrix td[data-state="denied"] { background: var(--denied); }
+.matrix td[data-state="withdrawn"] { background: var(--withdrawn); }
+.matrix .absent { color: var(--ink-3); background: none; font-size: var(--t-sm); }
+.item-problem { display: flex; align-items: start; gap: var(--s2); color: var(--denied); font-size: var(--t-sm); font-weight: 550; }
 
-/* Permission ledger */
-.permission-ledger .field-help { margin-top: calc(-1 * var(--s2)); }
-.permissions { margin: var(--s4) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--ink); }
-.permissions li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 48px; padding: var(--s2) 0; border-bottom: 1px solid var(--rule); }
-.permission-subject { font-weight: 500; overflow-wrap: anywhere; }
-.permissions-empty { color: var(--ink-2); font-size: 14px; }
-.export-blocker { margin: var(--s4) 0 0; padding: var(--s4); color: var(--ink); background: color-mix(in srgb, var(--tape-hold) 22%, var(--sheet)); box-shadow: inset 3px 0 0 var(--tape-hold); font-size: 14px; }
-#handoff-panel .export-blocker h3 { margin-bottom: var(--s2); color: var(--ink); font: 600 var(--t-md)/1.3 var(--sans); letter-spacing: 0; text-transform: none; }
-.export-blocker ul { margin: 0; padding-left: var(--s4); color: var(--ink-2); }
-.export-blocker p { margin-top: var(--s3); color: var(--ink-2); }
-.export-blocker li + li { margin-top: var(--s1); }
-#handoff-panel > .export-blocker { max-width: 64ch; margin: 0 0 var(--s6); }
-.permission-ledger > .field-help:not(:first-of-type) { margin-top: var(--s4); }
-.output-scope { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--rule); }
-#handoff-panel .output-scope h3 { margin-bottom: var(--s1); }
-.output-scope p { color: var(--ink-2); font-size: 14px; }
-.handoff-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s5); }
-.permission-ledger .handoff-actions .primary { flex: 1 1 100%; min-height: 48px; justify-content: space-between; }
-.permission-ledger .handoff-actions button:not(.primary), .result-next .handoff-actions button:not(.primary) { flex: 1 1 100%; min-height: 36px; border-color: transparent; background: none; color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
-.permission-ledger .handoff-actions button:not(.primary):hover:not(:disabled), .result-next .handoff-actions button:not(.primary):hover:not(:disabled) { color: var(--ink); border-color: transparent; text-decoration-color: currentColor; }
+.plain-items { margin: var(--s4) 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.plain-items li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 2fr); gap: var(--s1) var(--s5); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
 
-/* Recording a permission obtained elsewhere */
-.policy-entry, .policy-note { max-width: calc(7 / 12 * 100%); margin-top: var(--s7); }
-.policy-entry { border-top: 1px solid var(--rule); }
-.policy-entry > p { color: var(--ink-2); font-size: 14px; }
-.policy-entry form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); margin-top: var(--s4); }
-.policy-entry form p { color: var(--ink-3); font-size: var(--t-sm); }
-.policy-entry .policy-wide, .policy-entry form [role="alert"] { grid-column: 1 / -1; }
-.policy-entry form button { justify-self: start; }
+.people-list { display: grid; gap: var(--s3); margin: var(--s4) 0; padding: 0; list-style: none; }
+.people-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s3); padding: var(--s4); background: var(--bg-2); }
+.people-list > li > ul, .people-list > li > button { grid-column: 1 / -1; justify-self: start; }
+.people-list h4 { margin: 0; font-size: var(--t-lg); }
+.people-list ul { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+.people-list button.link { min-height: 32px; }
 
-/* Result */
-.complete-heading .intent-summary { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: var(--s3) 0 0; }
-.intent-summary dt { color: var(--ink-3); font: 600 11px/1.2 var(--sans); font-stretch: var(--narrow); letter-spacing: .1em; text-transform: uppercase; }
-.intent-summary dd { margin: 2px 0 0; font: 400 14px var(--mono); overflow-wrap: anywhere; }
-.result-grid { grid-template-areas: "result next"; }
-.result-grid .metadata-result { grid-area: result; }
-.result-next { grid-area: next; position: sticky; top: calc(var(--header) + var(--s5)); padding: var(--s5); background: var(--sheet); border: 1px solid var(--rule); }
-.result-next .delivery-note { margin: 0; }
-.result-next .handoff-actions .primary { flex: 1 1 100%; min-height: 48px; justify-content: space-between; }
-.metadata-result { padding: var(--s5); background: var(--sheet); border: 1px solid var(--rule); }
-.metadata-result > p { margin-top: var(--s4); color: var(--ink-2); font-size: 14px; }
-.metadata-result > p.field-help { margin-top: var(--s1); color: var(--ink-3); }
-.metadata-title { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--s3); align-items: start; margin-bottom: var(--s5); }
-.metadata-title > .icon { width: 28px; height: 28px; color: var(--ink-2); stroke-width: 1.4; }
-#handoff-panel .metadata-title h3 { margin: 0; color: var(--ink); font: 500 var(--t-lg)/1.3 var(--mono); letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
-.metadata-title p { margin-top: 2px; color: var(--ink-3); font-size: var(--t-sm); }
-.delivery-note { display: flex; gap: var(--s2); align-items: flex-start; color: var(--ink); font-size: var(--t-md); font-weight: 500; overflow-wrap: anywhere; }
-.delivery-note .icon { margin-top: 3px; color: var(--ink-2); }
-
-@media (max-width: 1100px) {
-  .handoff-grid { grid-template-columns: 1fr; grid-template-areas: "use" "ledger" "items"; }
-  .permission-ledger, .result-next { position: static; }
-  .result-grid { grid-template-areas: "next" "result"; }
-  .policy-entry, .policy-note { max-width: none; }
+@media (max-width: 760px) {
+  .use-other { grid-template-columns: minmax(0, 1fr); }
+  .use select { font-size: var(--t-md); }
+  .verdict { grid-template-columns: minmax(0, 1fr); }
+  .verdict-sign { justify-content: start; padding: var(--s2) var(--s4); }
+  .verdict-sign .icon { width: 36px; height: 36px; }
+  .verdict-body { padding: var(--s4); }
+  .plain-items li { grid-template-columns: minmax(0, 1fr); }
 }
-
-@media (max-width: 640px) {
-  .handoff-heading h2 { font-size: 28px; }
-  .use-fields, .policy-entry form { grid-template-columns: 1fr; }
-  .permission-ledger, .metadata-result { padding: var(--s4); }
-  .handoff-evidence li { grid-template-columns: 20px minmax(0, 1fr); }
-  .reference-state { grid-column: 2; text-align: left; }
-  .metadata-title { grid-template-columns: 24px minmax(0, 1fr); }
-  #handoff-panel .metadata-title h3 { font-size: var(--t-md); }
-  .metadata-title .tape { grid-column: 2; justify-self: start; }
-  .handoff-actions { flex-direction: column; }
-  .handoff-actions button { width: 100%; min-height: 48px; }
-}
+@media (forced-colors: active) { .verdict, .matrix td, .people-list > li { border: 1px solid; } }
+#rescue { margin-bottom: var(--s4); }
+.record-context .link { margin-left: var(--s2); }

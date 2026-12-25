@@ -19,7 +19,6 @@ publication is part of this work.
 | PostgreSQL placeholder document | Removed after implementing the actual record/runtime adapters and migration documentation. |
 | Movement browser facade | Retained as a supported aggregate export; vocabulary-only consumers now use the isolated vocabulary subpath. |
 | Source/build toolkit TypeScript configurations | Retained as separate contracts: source checks run without generated artifacts, and emitted checks exercise actual packed outputs. |
-| `design-preview` | Retained as an existing standalone preview. Its inline stylesheet was extracted byte-for-byte to meet the source-size gate. |
 | Generated artifacts, archives, and unrelated dirty changes | Preserved according to the repository operating contract. |
 
 ## Evidence boundaries

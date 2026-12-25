@@ -9,7 +9,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const MAINTAINED_ROOT_FILES = new Set(["README.md", "CONTRIBUTING.md"]);
+const MAINTAINED_ROOT_FILES = new Set(["README.md", "CONTRIBUTING.md", "RELEASING.md"]);
 const PACKAGE_MANAGER_COMMANDS = new Set([
   "add",
   "audit",
@@ -42,8 +42,8 @@ function walkMaintainedFiles(root, directory, files) {
     left.name.localeCompare(right.name))) {
     const file = join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (relativeDirectory === "" && ![".github", "docs", "packages"].includes(entry.name)) continue;
-      if (relativeDirectory === "packages") continue;
+      if (relativeDirectory === "" && ![".github", "apps", "docs", "packages"].includes(entry.name)) continue;
+      if (/^(?:apps|packages)\/[^/]+$/u.test(relativeDirectory)) continue;
       walkMaintainedFiles(root, file, files);
       continue;
     }
@@ -55,7 +55,7 @@ function walkMaintainedFiles(root, directory, files) {
       isMarkdown &&
       (MAINTAINED_ROOT_FILES.has(relativeFile) ||
         relativeFile.startsWith("docs/") ||
-        relativeFile === "packages/README.md" ||
+        /^(?:apps|packages)\/(?:[^/]+\/)?[^/]+\.md$/u.test(relativeFile) ||
         relativeFile.startsWith(".github/"))
     ) {
       files.push(file);
@@ -78,6 +78,7 @@ function readJson(path) {
 
 function workspaceData(root) {
   const packageNames = new Set();
+  const packageScripts = new Map();
   const packageDirectories = new Set();
   for (const area of ["apps", "packages"]) {
     const areaPath = join(root, area);
@@ -94,14 +95,17 @@ function workspaceData(root) {
       const manifestPath = join(areaPath, entry.name, "package.json");
       try {
         const manifest = readJson(manifestPath);
-        if (typeof manifest.name === "string") packageNames.add(manifest.name);
+        if (typeof manifest.name === "string") {
+          packageNames.add(manifest.name);
+          packageScripts.set(manifest.name, new Set(Object.keys(manifest.scripts ?? {})));
+        }
         packageDirectories.add(relativeDirectory);
       } catch (error) {
         if (error?.code !== "ENOENT") throw error;
       }
     }
   }
-  return { packageNames, packageDirectories };
+  return { packageNames, packageScripts, packageDirectories };
 }
 
 function lineNumber(source, offset) {
@@ -112,7 +116,7 @@ function finding({ file, source, offset, kind, value, message }) {
   return { file, line: lineNumber(source, offset), kind, value, message };
 }
 
-function scanSource({ file, source, rootScripts, packageNames, packageDirectories }) {
+function scanSource({ file, source, rootScripts, packageNames, packageScripts, packageDirectories }) {
   const findings = [];
   let commandsChecked = 0;
   let packageReferencesChecked = 0;
@@ -133,6 +137,22 @@ function scanSource({ file, source, rootScripts, packageNames, packageDirectorie
         message: `pnpm script is not defined in root package.json: ${command}`,
       }));
     }
+  }
+
+  const filteredPattern = /\bpnpm\s+(?:--filter|-F)\s+(@practice-relay\/[A-Za-z0-9._-]+)\s+(?:run\s+)?([a-z][a-z0-9:_-]*)/gu;
+  for (const match of source.matchAll(filteredPattern)) {
+    const [, packageName, script] = match;
+    if (PACKAGE_MANAGER_COMMANDS.has(script)) continue;
+    commandsChecked += 1;
+    if (!packageScripts.has(packageName) || packageScripts.get(packageName).has(script)) continue;
+    findings.push(finding({
+      file,
+      source,
+      offset: match.index ?? 0,
+      kind: "package-script",
+      value: `${packageName} ${script}`,
+      message: `pnpm script is not defined in ${packageName}: ${script}`,
+    }));
   }
 
   const packagePattern = /@practice-relay\/[A-Za-z0-9][A-Za-z0-9._-]*/gu;
@@ -188,7 +208,7 @@ export function checkDocCommands({ root, files } = {}) {
   const repositoryRoot = resolve(root ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
   const manifest = readJson(join(repositoryRoot, "package.json"));
   const rootScripts = new Set(Object.keys(manifest.scripts ?? {}));
-  const { packageNames, packageDirectories } = workspaceData(repositoryRoot);
+  const { packageNames, packageScripts, packageDirectories } = workspaceData(repositoryRoot);
   const maintainedFiles = files
     ? files.map((file) => resolve(repositoryRoot, file))
     : listMaintainedDocFiles(repositoryRoot);
@@ -203,6 +223,7 @@ export function checkDocCommands({ root, files } = {}) {
       source,
       rootScripts,
       packageNames,
+      packageScripts,
       packageDirectories,
     });
     findings.push(...result.findings);

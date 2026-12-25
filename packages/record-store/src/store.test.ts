@@ -1,7 +1,7 @@
 /** Critical durable storage and secret-boundary contracts. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createEmptyRecord, addTrack } from "@practice-relay/work-record";
@@ -338,5 +338,42 @@ describe("durable record store", () => {
       () => createRecordStore({ backend: "sqlite" } as unknown as CreateRecordStoreOptions),
       /backend must be memory\|json\|postgres; received "sqlite"/,
     );
+  });
+});
+
+it("a new store under a group-writable parent fails on every start", async (t) => {
+  const parent = mkdtempSync(path.join(realpathSync(tmpdir()), "relay-parent-"));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  chmodSync(parent, 0o770);
+  const rootDir = path.join(parent, "data");
+  for (const attempt of [1, 2]) assert.throws(() => createDurableRecordStore({ rootDir }), Error, `start ${attempt}`);
+  chmodSync(parent, 0o700);
+  createDurableRecordStore({ rootDir });
+});
+
+it("text PostgreSQL cannot store is rejected by every backend", async () => {
+  const store = createMemoryRecordStore();
+  await assert.rejects(store.create(createEmptyRecord("nul", "a\u0000b")), /NUL/);
+  await store.create(createEmptyRecord("escaped", "a\\u0000b"));
+});
+
+describe("record ids that differ only in case", () => {
+  it("are never mixed up, whether or not the disk tells them apart", async () => {
+    const root = mkdtempSync(path.join(realpathSync(tmpdir()), "hub-store-case-"));
+    try {
+      const store = createDurableRecordStore({ rootDir: root });
+      await store.create(createEmptyRecord("Rec", "Kept"));
+      const sharesFile = existsSync(path.join(root, "records", "rec.json"));
+      assert.equal(await store.get("rec"), undefined);
+      assert.equal(await store.delete("rec"), false);
+      assert.equal((await store.get("Rec"))?.title, "Kept");
+      if (sharesFile) await assert.rejects(store.create(createEmptyRecord("rec", "Other")), /already exists/);
+      else assert.equal((await store.create(createEmptyRecord("rec", "Other"))).id, "rec");
+      assert.equal((await store.get("Rec"))?.title, "Kept");
+      assert.equal(await store.delete("Rec"), true);
+      assert.equal(await store.get("Rec"), undefined);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

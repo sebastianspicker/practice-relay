@@ -45,6 +45,12 @@ try {
   assert.match(checkBoundaries(root).join("\n"), /movement must not import work-record/u);
   rmSync(join(root, "packages/movement/src/bad.ts"));
 
+  write(root, "packages/movement/package.json", '{"name":"@practice-relay/movement"}');
+  write(root, "packages/work-record/src/bad.ts", 'import { x } from "@practice-relay/movement";\nimport { y } from "../../../../outside/thing.js";\n');
+  assert.match(checkBoundaries(root).join("\n"), /work-record must not import movement/u);
+  assert.match(checkBoundaries(root).join("\n"), /thing\.js leaves the repository/u);
+  rmSync(join(root, "packages/work-record/src/bad.ts"));
+
   write(root, "packages/movement/browser/bad.mjs", 'import { readFileSync } from "node:fs";\nimport path from "path";\n');
   const browserErrors = checkBoundaries(root).join("\n");
   assert.match(browserErrors, /packages\/movement\/browser\/bad\.mjs: browser-safe source imports Node builtin node:fs/u);

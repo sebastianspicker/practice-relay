@@ -7,6 +7,7 @@ import { execPath } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   expandCssImports,
+  inlineStylesheet,
 } from "./render-alpha-html.mjs";
 import {
   readRepositoryText,
@@ -132,37 +133,19 @@ function verifyMalformedInput(root) {
   );
 }
 
-function verifyExistingStylesheetIdentity() {
-  const entryPath = "apps/relay-web/src/app.css";
-  const entry = readRepositoryText(repositoryRoot, entryPath);
-  const imports = [
-    "tokens",
-    "base",
-    "shell",
-    "movement",
-    "evidence",
-    "handoff",
-    "dialog",
+function verifyInlinedStylesheets() {
+  const pages = [
+    ["./app.css", "apps/relay-web/src/app.css"],
+    ["./workbench.css", "apps/movement-workbench/src/workbench.css"],
+    ["./site.css", "apps/movement-schema-site/site.css"],
   ];
-  const expected = imports.reduce(
-    (css, name) =>
-      css.replace(
-        `@import "./styles/${name}.css";`,
-        readRepositoryText(
-          repositoryRoot,
-          `apps/relay-web/src/styles/${name}.css`,
-        ),
-      ),
-    entry,
-  );
-  requireEqual(
-    expandCssImports(entry, {
-      repositoryRoot,
-      stylesheetPath: entryPath,
-    }),
-    expected,
-    "current workspace stylesheet identity",
-  );
+  for (const [href, path] of pages) {
+    const link = `<link rel="stylesheet" href="${href}">`;
+    const html = inlineStylesheet(link, link, join(repositoryRoot, path));
+    requireEqual(html.includes("@import"), false, `${path}: every import is inlined`);
+    requireEqual(html.includes("--accent-press"), true, `${path}: design tokens are inlined`);
+    requireEqual(html.includes('url("../../../packages/design/fonts/'), true, `${path}: fonts resolve from the snapshot`);
+  }
 }
 
 function generatedArtifactState() {
@@ -203,7 +186,7 @@ function verifyRenderer() {
     verifyCyclesAndLimits(fixtureRoot);
     verifyPathBoundary(fixtureRoot);
     verifyMalformedInput(fixtureRoot);
-    verifyExistingStylesheetIdentity();
+    verifyInlinedStylesheets();
     verifyGeneratedArtifactsAndImportEffects();
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });

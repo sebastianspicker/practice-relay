@@ -7,8 +7,8 @@ exclude_paths:
   - "**/test-support/**"
   - "scripts/*.verify.mjs"
   - "scripts/*.verify.ts"
-# Function size and complexity are gated in CI by `pnpm check:tooling`
-# (scripts/code-quality-check.mjs); Lizard's stricter 50-line / CCN-15 limits only duplicate it.
+# File size, parameter count and complexity are gated in CI by `pnpm check:tooling`
+# (scripts/code-quality-check.mjs); Lizard's stricter 50-line / CCN-15 limits are not adopted.
 engines:
   lizard:
     exclude_paths:

@@ -102,9 +102,9 @@ export function readJsonCounters(root: string): JsonStoreCounters {
 }
 
 /** Initialize counters once for a pre-journal JSON store. */
-export function initializeJsonCounters(root: string, counters: JsonStoreCounters): void {
+export function initializeJsonCounters(root: string, count: () => JsonStoreCounters): void {
   if (regularFileExists(countersPath(root))) return;
-  writePrivateFileAtomic(countersPath(root), JSON.stringify(counters));
+  writePrivateFileAtomic(countersPath(root), JSON.stringify(count()));
 }
 
 /** Complete an interrupted mutation idempotently before serving another operation. */

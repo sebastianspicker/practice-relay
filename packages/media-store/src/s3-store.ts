@@ -8,6 +8,7 @@ import { hmacSha256, sha256hexUtf8 } from "./hashing.js";
 import { createFilesystemObjectStore, createMemoryObjectStore } from "./object-store.js";
 import { assertSafeStorageKey } from "./media-safety.js";
 
+const HEALTH_TIMEOUT_MS = 5_000;
 const EMPTY_SHA256 = sha256hexUtf8("");
 
 type SigningInput = {
@@ -30,11 +31,11 @@ function encodedKey(key: string): string {
     `%${char.charCodeAt(0).toString(16).toUpperCase()}`)).join("/");
 }
 
-function target(config: S3CompatibleConfig, key: string): { url: string; host: string; uri: string } {
+function target(config: S3CompatibleConfig, key?: string): { url: string; host: string; uri: string } {
   const endpoint = new URL(config.endpoint);
-  const objectKey = encodedKey(key);
+  const objectKey = key === undefined ? "" : encodedKey(key);
   if (config.forcePathStyle !== false) {
-    const uri = `${endpoint.pathname.replace(/\/$/, "")}/${encodeURIComponent(config.bucket)}/${objectKey}`.replace(/\/+/g, "/");
+    const uri = `${endpoint.pathname.replace(/\/$/, "")}/${encodeURIComponent(config.bucket)}${key === undefined ? "" : `/${objectKey}`}`.replace(/\/+/g, "/");
     return { url: `${endpoint.protocol}//${endpoint.host}${uri}`, host: endpoint.host, uri };
   }
   const host = `${config.bucket}.${endpoint.host}`;
@@ -78,7 +79,7 @@ export function createS3CompatibleObjectStore(config: S3CompatibleConfig): Objec
   if (!fetchImpl) throw new Error("fetch is not available");
   const timeoutMs = positive(config.requestTimeoutMs, 120_000, "S3 request timeout");
 
-  async function request(method: string, key: string, options: {
+  async function request(method: string, key: string | undefined, options: {
     bodyPath?: string; byteSize?: number; sha256?: string; contentType?: string; signal?: AbortSignal;
   } = {}): Promise<Response> {
     const location = target(config, key);
@@ -127,6 +128,10 @@ export function createS3CompatibleObjectStore(config: S3CompatibleConfig): Objec
 
   return {
     backend: "s3",
+    async checkHealth() {
+      const response = await request("HEAD", undefined, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+      if (!response.ok) throw new Error(`S3 bucket check failed: HTTP ${response.status}`);
+    },
     async putFile(key, filePath, options) {
       const response = await request("PUT", key, {
         bodyPath: filePath, byteSize: options.byteSize, sha256: options.sha256,

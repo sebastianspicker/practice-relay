@@ -1,44 +1,108 @@
 <!doctype html>
-<!-- Shared movement and evidence workspace; domain authority remains in the API. -->
+<!-- Practice Relay workspace; record authority stays in the API. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f7f6f2">
-  <title>Practice Relay / MvEI</title>
-  <meta name="description" content="Prepare policy-aware WorkRecord handoffs: evidence, represented subjects, and permitted uses for one exact purpose and destination.">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1214" media="(prefers-color-scheme: dark)">
+  <title>Practice Relay</title>
+  <meta name="description" content="Check whether recorded evidence may go to one recipient for one purpose, and see whose permission is missing.">
   <link rel="icon" href="./assets/practice-relay-mark.svg" type="image/svg+xml">
-  <link rel="preload" href="./assets/fonts/Archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./packages/design/fonts/Archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./app.css">
-  <script type="importmap">{"imports":{"@practice-relay/movement/browser/authoring":"./packages/movement/browser/authoring.mjs","@practice-relay/movement/browser/parser":"./packages/movement/browser/parser.mjs","@practice-relay/movement/browser/vocabulary":"./packages/movement/browser/vocabulary.mjs","@practice-relay/movement/browser/transforms":"./packages/movement/browser/transforms.mjs"}}</script>
+  <script type="importmap">{"imports":{"@practice-relay/movement/browser/phrase-editor":"./packages/movement/browser/phrase-editor.mjs"}}</script>
 </head>
 <body>
-  <a class="skip" href="#workspace">Skip to workspace</a>
+  <a class="skip" href="#workspace">Skip to content</a>
   <header class="app-header">
-    <a class="wordmark" href="./" aria-label="Practice Relay and MvEI"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 8h7.5a4.5 4.5 0 0 1 0 9H12a4 4 0 0 0 0 8h12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><g fill="var(--floor)" stroke="currentColor" stroke-width="2.4"><circle cx="8" cy="8" r="3.25"/><circle cx="20" cy="12.5" r="3.25"/><circle cx="24" cy="25" r="3.25"/></g></svg><span>practice relay</span><span class="wordmark-sub">/ mvei</span></a>
-    <p id="demo-notice" class="demo-notice" hidden><span class="tape hold">Synthetic demo</span><span class="demo-detail">Local changes only · nothing sent</span></p>
-    <div class="account-controls"><button id="choose-record" type="button">Records</button><button id="account" type="button"><span id="session-user">Sign in</span><span id="session-role"></span></button></div>
+    <a class="brand" href="./"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h9v4H1zM6 10h9v4H6z"/><path class="zone" d="M6 6h4v4H6z"/></svg>Practice Relay</a>
+    <p id="demo-notice" class="demo-notice" hidden><strong>Demo with invented data.</strong> Nothing is sent or saved.</p>
+    <div class="account">
+      <button id="choose-record" type="button" hidden>Records</button>
+      <span id="session-user" class="session-user"></span>
+      <button id="logout" class="link" type="button" hidden>Sign out</button>
+    </div>
   </header>
-  <main id="workspace" class="studio" tabindex="-1" aria-labelledby="project-title">
-    <header class="project-header">
-      <div class="project-identity"><p class="kicker" id="project-kicker">Practice Relay</p><h1 id="project-title" class="display">A space for movement and evidence</h1><p id="project-subtitle">Open a work record to begin.</p></div>
-      <div class="project-route">
-        <nav class="project-tabs" aria-label="Project workspace"><button type="button" data-tab="movement" aria-current="page"><span class="route-n" aria-hidden="true">01</span>Movement</button><button type="button" data-tab="evidence"><span class="route-n" aria-hidden="true">02</span>Evidence</button><button type="button" data-tab="handoff"><span class="route-n" aria-hidden="true">03</span>Handoff</button></nav>
-        <button class="primary" id="use-in-handoff" type="button" disabled>Use in handoff <span aria-hidden="true">→</span></button>
+  <main id="workspace" tabindex="-1">
+    <section id="signin-view" class="signin" aria-labelledby="signin-title">
+      <div>
+        <h1 id="signin-title" tabindex="-1">Sign in</h1>
+        <form id="login-form">
+          <label>User name<input id="login-user" name="username" autocomplete="username" required aria-describedby="account-error"></label>
+          <label>Password<input id="login-password" name="password" type="password" autocomplete="current-password" required aria-describedby="account-error"></label>
+          <p id="account-error" class="form-error" role="alert"></p>
+          <button class="primary" type="submit">Sign in</button>
+        </form>
       </div>
-    </header>
-    <section id="movement-panel" aria-label="Movement workspace">
-      <div class="movement-layout"><section id="reference-media" aria-label="Reference media"></section><section id="movement-editor" aria-label="Motif editor"></section></div>
+      <div class="signin-demo">
+        <h2>Try it without an account</h2>
+        <p>The demo uses invented people, records and permissions. It never contacts the record service.</p>
+        <button id="open-demo" type="button">Open demo with invented data</button>
+      </div>
     </section>
-    <section id="evidence-panel-view" aria-label="Evidence workspace" hidden><div class="evidence-layout"><div id="detail"></div><aside id="readiness" aria-label="Local package preview"></aside></div></section>
-    <section id="handoff-panel" aria-label="Prepare a handoff" hidden></section>
-    <p id="status" class="workspace-status" role="status" aria-live="polite"></p>
+    <section id="records-view" class="records-view" aria-labelledby="records-title" hidden>
+      <h1 id="records-title" tabindex="-1">Records</h1>
+      <div class="records-tools">
+        <label>Search by title<input id="record-filter" type="search" autocomplete="off"></label>
+        <button id="refresh-records" type="button">Reload</button>
+      </div>
+      <p id="rescue" class="draft-note" hidden><span id="rescue-text"></span><button id="rescue-download" type="button">Download the unsaved phrase</button></p>
+      <ul id="records" class="records"></ul>
+      <button id="load-more" type="button" hidden>Load more records</button>
+      <p class="help">You see the records you are a member of. New records are created outside this app.</p>
+    </section>
+    <div id="record-view" hidden>
+      <header class="record-header">
+        <div><p class="record-context"><span id="project-subtitle"></span> <button id="refresh-record" class="link" type="button">Reload record</button></p><h1 id="project-title" tabindex="-1"></h1></div>
+        <nav class="tabs" aria-label="Record">
+          <button type="button" data-tab="handoff" aria-current="page">Handoff</button>
+          <button type="button" data-tab="evidence">Evidence</button>
+          <button type="button" data-tab="movement">Movement</button>
+        </nav>
+      </header>
+      <section id="handoff-panel" aria-label="Handoff"></section>
+      <section id="evidence-panel" aria-label="Evidence" hidden></section>
+      <section id="movement-panel" aria-label="Movement" hidden>
+        <p id="phrase-notice" class="draft-note" hidden><span id="phrase-notice-text"></span><button id="phrase-retry" class="link" type="button">Try again</button></p>
+        <div class="movement-layout"><section id="movement-editor" aria-label="Motif phrase"></section><section id="reference-media" aria-label="Reference video"></section></div>
+        <div class="attach-bar">
+          <div><p id="document-name" class="mono"></p><p id="document-status" class="help"></p></div>
+          <button class="primary" id="use-in-handoff" type="button" aria-describedby="document-status" disabled>Add phrase to evidence</button>
+        </div>
+      </section>
+    </div>
   </main>
-  <footer class="document-bar"><div class="document-identity"><span class="label document-icon" aria-hidden="true">Motif</span><span id="document-name">No movement document</span></div><span id="document-status" role="status"></span><span id="workspace-scope">Drafts stay in this tab until you save or download them</span></footer>
-  <dialog id="account-dialog" aria-labelledby="account-title"><div class="dialog-header"><h2 id="account-title">Workspace access</h2><button type="button" data-close="account-dialog" aria-label="Close workspace access"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><form id="login-form"><label>User ID<input id="login-user" name="username" autocomplete="username" required></label><label>Password<input id="login-password" name="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">Sign in</button></form><p id="account-error" role="alert"></p><p class="field-help">Download any drafts you need before signing out or switching to the demo. These actions clear private drafts.</p><div class="dialog-actions"><button id="open-demo" type="button">Open synthetic demo</button><button id="logout" type="button" hidden>Sign out</button></div></dialog>
-  <dialog id="records-dialog" aria-labelledby="records-title"><div class="dialog-header"><h2 id="records-title">Work records <span id="record-count">0</span></h2><button type="button" data-close="records-dialog" aria-label="Close work records"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><label class="filter">Filter work records<input id="record-filter" type="search" placeholder="Filter records" autocomplete="off"></label><ul id="records"></ul><button id="load-more" type="button" hidden>Load more records</button><button id="refresh-records" type="button">Refresh records</button></dialog>
-  <dialog id="package-dialog" aria-labelledby="dialog-title"><div class="dialog-header"><h2 id="dialog-title">Local package preview</h2><button type="button" data-close="package-dialog" id="dialog-close" aria-label="Close package preview"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p id="dialog-summary"></p><ul id="dialog-manifest"></ul><p>This selection is a local preview. Evidence export evaluates every artifact in the record.</p></dialog>
-  <dialog id="attach-dialog" aria-labelledby="attach-title"><div class="dialog-header"><h2 id="attach-title">Use movement in this handoff</h2><button type="button" data-close="attach-dialog" aria-label="Close movement handoff"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p>Save this version as a movement reference and evidence. Earlier versions remain in the record.</p><form id="attach-form"><label>Document filename<input name="filename" required maxlength="120" value="movement.motif.json"></label><fieldset><legend>Who or what is represented in this document?</legend><div id="attach-subjects"></div></fieldset><p id="attach-error" role="alert"></p><button class="primary" type="submit">Save reference and continue</button></form></dialog>
+  <footer class="status-bar"><p id="status" role="status" aria-live="polite"></p><p id="workspace-scope" hidden>Unsaved phrase changes are lost if you close this tab.</p></footer>
+
+  <dialog id="decision-dialog" aria-labelledby="decision-title">
+    <form id="decision-form">
+      <h2 id="decision-title">Record a decision</h2>
+      <p id="decision-use"></p>
+      <fieldset>
+        <legend>Their decision</legend>
+        <label class="choice"><input type="radio" name="state" value="granted" required>Granted</label>
+        <label class="choice"><input type="radio" name="state" value="denied">Denied</label>
+        <label class="choice"><input type="radio" name="state" value="withdrawn">Withdrawn</label>
+      </fieldset>
+      <label>Where the signed form is kept (optional)<input name="evidenceRef" maxlength="500" autocomplete="off"></label>
+      <p class="help">Record a decision this person has already made. This app does not ask them.</p>
+      <label id="decision-final" class="choice final" hidden><input type="checkbox" name="confirmed"><span id="decision-final-text"></span></label>
+      <p id="decision-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button class="primary" type="submit">Save decision</button><button type="button" data-close="decision-dialog">Cancel</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="attach-dialog" aria-labelledby="attach-title">
+    <form id="attach-form">
+      <h2 id="attach-title">Add phrase to evidence</h2>
+      <label>File name<input name="filename" required maxlength="120"></label>
+      <fieldset><legend>Who appears in this phrase?</legend><div id="attach-subjects"></div><p class="help">Everyone you select needs a recorded permission before a handoff.</p></fieldset>
+      <p class="help">Earlier versions of the phrase stay in the record and are part of every handoff.</p>
+      <p id="attach-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button class="primary" type="submit">Add phrase to evidence</button><button type="button" data-close="attach-dialog">Cancel</button></div>
+    </form>
+  </dialog>
   <script type="module" src="./practice-relay-app.mjs"></script>
 </body>
 </html>

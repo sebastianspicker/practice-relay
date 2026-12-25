@@ -1,6 +1,6 @@
 /** Bounded private-file staging for upload and download streams. */
 import { createHash, randomUUID } from "node:crypto";
-import { open, rm } from "node:fs/promises";
+import { lstat, open, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { MediaAdmissionError, MediaIntegrityError, type MediaBlobMeta, type StagedMediaDownload, type StagedMediaFile } from "./types.js";
@@ -15,6 +15,30 @@ function asBytes(chunk: unknown): Uint8Array {
 /** A private staging root must not be shared with the object namespace. */
 export async function prepareStagingRoot(root: string): Promise<string> {
   return prepareStorageRoot(path.resolve(root));
+}
+
+const STAGE_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.stage$/u;
+const STALE_STAGE_MS = 24 * 60 * 60 * 1000;
+
+/** Remove staging files a crash left behind: exact generated name, regular file, a day untouched. */
+export async function removeStaleTemporaries(root: string, now = Date.now()): Promise<number> {
+  let names: string[];
+  try {
+    names = await readdir(root);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+  let removed = 0;
+  for (const name of names) {
+    if (!STAGE_FILE.test(name)) continue;
+    const filePath = path.join(root, name);
+    const status = await lstat(filePath).catch(() => undefined);
+    if (!status?.isFile() || now - status.mtimeMs < STALE_STAGE_MS) continue;
+    await rm(filePath, { force: true });
+    removed += 1;
+  }
+  return removed;
 }
 
 /** Write and hash one bounded readable into a private staging file. */

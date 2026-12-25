@@ -9,7 +9,6 @@ participant media.
 | `motif.json` | MvEI Motif document loaded by MvEI Workbench and referenced by Practice Relay |
 | `scenario.json` | Synthetic scenario metadata and product-separation assertions |
 | `score.musicxml`, `score.mei` | Small peer-notation references used by co-timeline checks |
-| `repertoire/` | Richer 16-measure co-timeline fixtures; see its [README](repertoire/README.md) |
 
 Media paths intentionally name files that are not stored in the repository. The
 JSON fixture is a product demo input, not a second implementation model.

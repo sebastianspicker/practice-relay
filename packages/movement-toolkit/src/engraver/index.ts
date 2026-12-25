@@ -78,7 +78,7 @@ export function renderMotifToSvg(
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}" role="img" aria-label="${layout.title}">
   <title>${layout.title}</title>
-  <rect width="100%" height="100%" fill="#faf8f4"/>
+  <rect width="100%" height="100%" fill="#ffffff"/>
   <text x="${layout.padX}" y="${layout.titleH - 2}" font-size="12" fill="#222" font-family="system-ui,sans-serif" font-weight="600">${layout.title}</text>
   ${guides}
   ${cells}
@@ -117,7 +117,7 @@ function renderEngravingCell(item: EngraveMotifItem, index: number, layout: Engr
   const y = layout.titleH + 10 + row * layout.rowH;
   const paths = glyph.paths.map((path) => `<path d="${path}" fill="none" stroke="${layout.stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
   const order = layout.showOrder ? `<text x="${layout.tile / 2}" y="${layout.tile + 18}" text-anchor="middle" font-size="8" fill="#666" data-order="${item.order}">${item.order}</text>` : "";
-  return `<g transform="translate(${x},${y})" data-item-id="${escapeXml(item.id)}" data-row="${row}" data-col="${col}" data-symbol="${escapeXml(item.symbol)}"><rect width="${layout.tile}" height="${layout.tile}" rx="6" fill="${tileFill(item.symbol)}" stroke="#b8b0a0" stroke-width="1.2"/><line x1="8" y1="${layout.baselineY}" x2="${layout.tile - 8}" y2="${layout.baselineY}" stroke="#d8d0c0" stroke-width="1" data-baseline="1"/><svg x="${layout.glyphX}" y="${layout.glyphY}" width="${layout.glyphInner}" height="${layout.glyphInner}" viewBox="${glyph.viewBox}" data-glyph-box="1">${paths}</svg><text x="${layout.tile / 2}" y="${layout.tile + 8}" text-anchor="middle" font-size="9" fill="#333" font-family="system-ui,sans-serif" data-symbol-label="1">${escapeXml(item.symbol)}</text>${order}</g>`;
+  return `<g transform="translate(${x},${y})" data-item-id="${escapeXml(item.id)}" data-row="${row}" data-col="${col}" data-symbol="${escapeXml(item.symbol)}"><rect width="${layout.tile}" height="${layout.tile}" rx="6" fill="#f2f5f6" stroke="#75818a" stroke-width="1.2"/><line x1="8" y1="${layout.baselineY}" x2="${layout.tile - 8}" y2="${layout.baselineY}" stroke="#d0d7db" stroke-width="1" data-baseline="1"/><svg x="${layout.glyphX}" y="${layout.glyphY}" width="${layout.glyphInner}" height="${layout.glyphInner}" viewBox="${glyph.viewBox}" data-glyph-box="1">${paths}</svg><text x="${layout.tile / 2}" y="${layout.tile + 8}" text-anchor="middle" font-size="9" fill="#333" font-family="system-ui,sans-serif" data-symbol-label="1">${escapeXml(item.symbol)}</text>${order}</g>`;
 }
 
 /** Render staff baselines and any requested vertical barlines for every row. */
@@ -131,7 +131,7 @@ function renderEngravingGuideRow(row: number, layout: EngravingLayout): string {
   const yBase = y0 + layout.baselineY;
   const yBottom = y0 + layout.tile;
   const x2 = layout.padX + layout.cols * layout.stride - layout.gap - (layout.cell - layout.tile);
-  return `<line x1="${layout.padX}" y1="${yBase}" x2="${x2}" y2="${yBase}" stroke="#e0dcd0" stroke-width="1" data-staff-row="${row}" data-staff-baseline="1"/>
+  return `<line x1="${layout.padX}" y1="${yBase}" x2="${x2}" y2="${yBase}" stroke="#d0d7db" stroke-width="1" data-staff-row="${row}" data-staff-baseline="1"/>
 ${renderEngravingBarlines(row, y0, yBottom, layout)}`;
 }
 
@@ -145,39 +145,8 @@ function renderEngravingBarlines(
   if (!layout.barlines || layout.cols <= 1) return "";
   return Array.from({ length: layout.cols - 1 }, (_, column) => {
     const x = layout.padX + (column + 1) * layout.stride - layout.gap / 2;
-    return `<line x1="${x}" y1="${y0 + 2}" x2="${x}" y2="${yBottom}" stroke="#cfc6b4" stroke-width="1" stroke-dasharray="2 3" data-barline="${row}-${column}"/>`;
+    return `<line x1="${x}" y1="${y0 + 2}" x2="${x}" y2="${yBottom}" stroke="#a9b3ba" stroke-width="1" stroke-dasharray="2 3" data-barline="${row}-${column}"/>`;
   }).join("\n");
-}
-
-/**
- * Print path: wrap Motif SVG for print/PDF pipeline (browser print or external PDF).
- * Returns standalone HTML document suitable for window.print().
- */
-export function renderMotifPrintHtml(
-  doc: EngraveMotifDoc,
-  opts: EngraveOptions = {},
-): string {
-  const svg = renderMotifToSvg(doc, opts);
-  const title = escapeXml(doc.title ?? doc.id);
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>${title} - MvEI Workbench print</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #111; }
-    h1 { font-size: 1.1rem; }
-    .meta { color: #555; font-size: 0.9rem; }
-    @media print { button { display: none; } }
-  </style>
-</head>
-<body>
-  <h1>${title}</h1>
-  <p class="meta">MvEI Motif engraving (MVP SVG) · not LabanWriter parity · not first-browser-Laban</p>
-  ${svg}
-  <p><button onclick="window.print()">Print / Save as PDF</button></p>
-</body>
-</html>`;
 }
 
 /** Validate the required document fields before accessing Motif items. */
@@ -207,8 +176,8 @@ function validateEngraveItem(item: unknown, index: number): void {
     throw new TypeError(`engraver item ${index} must be an object`);
   }
   const motifItem = item as EngraveValue;
-  if (typeof motifItem.id !== "string" || motifItem.id.trim().length === 0) {
-    throw new TypeError(`engraver item ${index} id must be a non-empty string`);
+  if (typeof motifItem.id !== "string") {
+    throw new TypeError(`engraver item ${index} id must be a string`);
   }
   if (typeof motifItem.symbol !== "string" || motifItem.symbol.trim().length === 0) {
     throw new TypeError(`engraver item ${index} symbol must be a non-empty string`);
@@ -246,19 +215,11 @@ function safePositiveInteger(value: unknown, name: string): number {
 
 /** Ensure order labels and sort keys remain deterministic SVG-safe integers. */
 function safeNonNegativeInteger(value: unknown, name: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
     throw new RangeError(`${name} must be a finite non-negative integer`);
   }
   return value;
 }
-
-const TILE_FILL_BY_SYMBOL = new Map<string, string>([
-  ["walk", "#eef4ea"], ["run", "#eef4ea"], ["travel", "#eef4ea"],
-  ["turn", "#eef0f8"], ["twist", "#eef0f8"],
-  ["stillness", "#f4f0e8"], ["balance", "#f4f0e8"],
-  ["jump", "#f5f0e4"], ["fall", "#f5f0e4"], ["rise", "#f5f0e4"],
-]);
-const TILE_FILL_BY_PREFIX = [["gesture", "#f0eaf4"], ["effort", "#f8ece8"], ["phrase", "#e8eef4"]] as const;
 
 /** Validate the public document boundary before accessing or sorting Motif items. */
 const validateEngraveDocument: (doc: unknown) => asserts doc is EngraveMotifDoc = (doc) => {
@@ -305,11 +266,13 @@ function createEngravingLayout(
   const rows = dimensions.rows;
   const cols = dimensions.cols;
   const stride = cell + gap;
-  const width = Math.max(cell + padX * 2, padX * 2 + cols * stride - gap);
+  const rawTitle = doc.title ?? doc.id;
+  // 7.5 px per character is a safe estimate for the 12 px semibold title.
+  const width = Math.max(cell + padX * 2, padX * 2 + cols * stride - gap, padX * 2 + Math.ceil(rawTitle.length * 7.5));
   const labelBand = 22; // symbol label + order under baseline
   const rowH = tile + labelBand + 10;
   const height = titleH + 10 + rows * rowH + 10;
-  const title = escapeXml(doc.title ?? doc.id);
+  const title = escapeXml(rawTitle);
   // Fixed glyph box: 50% of tile, vertically centred above a shared baseline
   const glyphInner = Math.round(tile * 0.5);
   const baselineY = Math.round(tile * 0.78); // shared baseline inside each tile
@@ -318,16 +281,11 @@ function createEngravingLayout(
   return { cell, maxPerRow, barlines, showOrder, stroke, padX, titleH, gap, tile, rows, cols, stride, width, rowH, height, title, baselineY, glyphX, glyphY, glyphInner };
 }
 
-/** Soft tile background by Motif family (engraving quality cue). */
-const tileFill = (symbol: string): string => {
-  return TILE_FILL_BY_SYMBOL.get(symbol)
-    ?? TILE_FILL_BY_PREFIX.find(([prefix]) => symbol.startsWith(prefix))?.[1]
-    ?? "#f7f5f0";
-};
-
 /** Escape untrusted text before placing it in SVG or HTML markup. */
 const escapeXml = (value: unknown): string => {
+  // XML 1.0 forbids most control characters and lone surrogates even when escaped.
   return String(value)
+    .replace(/[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu, "\uFFFD")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

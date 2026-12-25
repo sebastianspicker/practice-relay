@@ -4,7 +4,7 @@ import { MediaAdmissionError, MediaLeaseExpiredError, MediaQuotaError, type Medi
 import { requireActor, requireMutationAccess, requireRecordForActor } from "./access.ts";
 import { corsHeaders, normalizedMediaContentType, responseMetaOf, sendJson, sendProblem, validMediaStorageKey, validResourceId } from "./api-http.ts";
 import type { RequestContext, RouteResult } from "./request-context.ts";
-import { attachStoredMedia, MediaAttachmentPendingError } from "./application/media.ts";
+import { attachStoredMedia, MediaAttachmentPendingError, ReferencedMediaError } from "./application/media.ts";
 
 type TransferLifetime = { signal: AbortSignal; dispose: () => void };
 export const MEDIA_DOWNLOAD_TIMEOUT_MS = 120_000;
@@ -29,6 +29,12 @@ export function mediaTransferLifetime(
     ctx.req.off("aborted", abort);
     responseEvents.off?.("close", responseClosed);
   } };
+}
+
+/** Label a transfer that ended early, so metrics do not count a closed browser tab as a server error. */
+function markInterrupted(ctx: RequestContext, signal: AbortSignal): void {
+  const meta = responseMetaOf(ctx.res);
+  if (meta) meta.status = /timed out/u.test(String(signal.reason)) ? 408 : 499;
 }
 
 function declaredLength(ctx: RequestContext): number | undefined {
@@ -57,6 +63,11 @@ async function serveUpload(ctx: RequestContext, match: RegExpMatchArray): Promis
     reservation = await uploadAdmission(ctx, match);
     if (!reservation) return;
     staged = await ctx.runtime.mediaStore.stageUpload(reservation, ctx.req, { signal: lifetime.signal });
+    if (staged.byteSize === 0) {
+      await ctx.runtime.mediaStore.abandonUpload(reservation, staged);
+      sendProblem(ctx.res, 400, "Bad Request", "media body must not be empty");
+      return;
+    }
     const meta = await ctx.runtime.mediaStore.storeUpload(reservation, staged, { signal: lifetime.signal });
     const attached = await attachStoredMedia(ctx, reservation, meta);
     sendJson(ctx.res, 200, { record: attached.record, media: meta, cleanupPending: Boolean(attached.replacedStorageKey) });
@@ -64,9 +75,15 @@ async function serveUpload(ctx: RequestContext, match: RegExpMatchArray): Promis
     if (reservation && !(error instanceof MediaAttachmentPendingError)) {
       await ctx.runtime.mediaStore.abandonUpload(reservation, staged).catch(() => undefined);
     }
+    if (error instanceof MediaAttachmentPendingError) {
+      console.error("media attachment outcome is unknown", error);
+      sendProblem(ctx.res, 503, "Service Unavailable", "the upload may have been saved; reload the record before trying again");
+      return;
+    }
+    if (lifetime.signal.aborted) { markInterrupted(ctx, lifetime.signal); return; }
     if (error instanceof MediaAdmissionError) { ctx.req.resume(); sendProblem(ctx.res, 429, "Too Many Requests", error.message); return; }
     if (error instanceof MediaQuotaError || (error instanceof Error && /media stream exceeds/u.test(error.message))) { ctx.req.resume(); sendProblem(ctx.res, 413, "Payload Too Large", error.message); return; }
-    if (error instanceof MediaLeaseExpiredError) { ctx.req.resume(); sendProblem(ctx.res, 409, "Conflict", error.message); return; }
+    if (error instanceof MediaLeaseExpiredError || error instanceof ReferencedMediaError) { ctx.req.resume(); sendProblem(ctx.res, 409, "Conflict", error.message); return; }
     throw error;
   } finally {
     lifetime.dispose();
@@ -111,8 +128,9 @@ async function serveDownload(
     if (contentType === "application/octet-stream") headers["content-disposition"] = 'attachment; filename="media.bin"';
     ctx.res.writeHead(200, headers);
     try { await pipeline(staged.createReadStream(), ctx.res, { signal: lifetime.signal }); }
-    catch (error) { if (!ctx.res.destroyed) throw error; }
+    catch (error) { if (!ctx.res.destroyed) throw error; markInterrupted(ctx, lifetime.signal); }
   } catch (error) {
+    if (lifetime.signal.aborted && ctx.res.destroyed) { markInterrupted(ctx, lifetime.signal); return; }
     if (error instanceof MediaAdmissionError) { sendProblem(ctx.res, 429, "Too Many Requests", error.message); return; }
     throw error;
   } finally {

@@ -115,16 +115,6 @@ export function readContainedText(root, candidate) {
   return readRepositoryText(absoluteRoot, absolute);
 }
 
-/** Return whether a fixed input exists and satisfies the complete read boundary. */
-export function hasContainedPath(root, candidate) {
-  try {
-    readContainedText(root, candidate);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Create or reuse one contained output directory after validating its parents. */
 export function ensureContainedOutputDirectory(root, candidate) {
   const { absoluteRoot, absolute } = containedPath(root, candidate);

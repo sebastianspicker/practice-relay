@@ -1,4 +1,5 @@
 /** Bounded startup, periodic durable cleanup, and orderly dependency shutdown. */
+import { logRequestLine } from "./api-observability.ts";
 import type { ApiRuntime } from "./runtime.ts";
 
 const cleanup = new WeakMap<ApiRuntime, { timer: ReturnType<typeof setInterval>; pending?: Promise<unknown> }>();
@@ -17,7 +18,9 @@ export async function initializeRuntime(runtime: ApiRuntime): Promise<void> {
   const state: { timer: ReturnType<typeof setInterval>; pending?: Promise<unknown> } = {
     timer: setInterval(() => {
       if (state.pending) return;
-      state.pending = runtime.mediaStore.recover({ isReferenced }).catch(() => undefined).finally(() => { state.pending = undefined; });
+      state.pending = runtime.mediaStore.recover({ isReferenced }).catch((error: unknown) => {
+        logRequestLine({ level: "error", msg: "media recovery failed", error: error instanceof Error ? { name: error.name, message: error.message } : String(error) });
+      }).finally(() => { state.pending = undefined; });
     }, 30_000),
   };
   state.timer.unref();

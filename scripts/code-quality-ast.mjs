@@ -15,13 +15,3 @@ export {
   findSyntaxViolations,
 } from "./code-quality-ast-metrics.mjs";
 export { isAstFile } from "./code-quality-ast-shared.mjs";
-
-/** Extract inline ES modules so generated HTML cannot bypass AST quality checks. */
-export function extractModuleScripts(source, filePath) {
-  const modules = [];
-  const moduleScript = /<script\b(?=[^>]*\btype\s*=\s*["']module["'])[^>]*>([\s\S]*?)<\/script\s*>/gi;
-  for (const match of source.matchAll(moduleScript)) {
-    modules.push({ filePath: `${filePath}#module`, source: match[1] });
-  }
-  return modules;
-}

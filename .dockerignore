@@ -6,6 +6,8 @@
 .claude
 .agents
 data
+apps/*/data
+packages/*/data
 deploy/secrets
 **/.env
 **/.env.*

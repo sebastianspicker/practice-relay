@@ -200,6 +200,7 @@ export function importLabanWriterIntermediate(
 ): ImportResult {
   const validated = validateIntermediate(input);
   const warnings = importWarnings(validated.notes);
+  warnUnmappedFields(validated, warnings);
   const measures = importMeasures(validated.measures, warnings);
   const symbols = importSymbols(validated.cells, warnings);
   const document: LabanSubsetDocument = {
@@ -214,6 +215,22 @@ export function importLabanWriterIntermediate(
     migrationProvenance: { source: "labanwriter-intermediate", warnings },
   };
   return { document, warnings };
+}
+
+const ROOT_FIELDS = ["schemaVersion", "source", "id", "title", "measures", "cells", "notes"];
+const MEASURE_FIELDS = ["id", "index", "beats"];
+const CELL_FIELDS = ["id", "column", "measureId", "symbolHint", "direction", "level", "durationBeats", "motifHint"];
+
+/** Report every source field that the Laban subset target does not receive. */
+function warnUnmappedFields(source: LabanWriterIntermediate, warnings: string[]): void {
+  const report = (value: object, known: string[], owner: string) => {
+    for (const key of Object.keys(value)) {
+      if (!known.includes(key)) warnings.push(`${owner}: field "${key}" is not imported`);
+    }
+  };
+  report(source, ROOT_FIELDS, "Document");
+  for (const measure of source.measures) report(measure, MEASURE_FIELDS, `Measure ${measure.id}`);
+  for (const cell of source.cells) report(cell, CELL_FIELDS, `Cell ${cell.id}`);
 }
 
 /** Initialize loss-aware migration warnings from source notes. */
@@ -233,7 +250,7 @@ function importMeasures(
   return [{ id: "m0", index: 0, beats: 4 }];
 }
 
-/** Map source cells and retain warnings for each defaulted direction. */
+/** Map source cells and retain warnings for each defaulted value. */
 function importSymbols(
   cells: LabanWriterIntermediate["cells"],
   warnings: string[],
@@ -242,6 +259,8 @@ function importSymbols(
     if (!c.direction && c.symbolHint !== "stillness") {
       warnings.push(`Cell ${c.id}: missing direction; defaulted to place`);
     }
+    if (!c.level) warnings.push(`Cell ${c.id}: missing level; defaulted to middle`);
+    if (c.durationBeats === undefined) warnings.push(`Cell ${c.id}: missing durationBeats; defaulted to 1`);
     return {
       id: c.id,
       kind: c.symbolHint,

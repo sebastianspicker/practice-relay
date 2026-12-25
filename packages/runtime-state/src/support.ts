@@ -8,6 +8,20 @@ export const DEFAULT_LTI_TTL_MS = 5 * 60 * 1000;
 export const DEFAULT_MAX_PENDING_LTI = 1024;
 export const MAX_TRACKED_LOGIN_KEYS = 10_000;
 
+/** Every pending-launch slot is taken by an unexpired launch. */
+export class LtiCapacityError extends Error {
+  readonly code = "ERR_LTI_CAPACITY";
+  constructor() {
+    super("pending LTI launch capacity exhausted");
+    this.name = "LtiCapacityError";
+  }
+}
+
+/** Recognize the capacity rejection from any adapter instance. */
+export function isLtiCapacityError(error: unknown): error is LtiCapacityError {
+  return error instanceof Error && (error as { code?: unknown }).code === "ERR_LTI_CAPACITY";
+}
+
 /** Resolve a safe positive bounded integer option. */
 export function boundedInteger(value: number | undefined, fallback: number, name: string): number {
   const resolved = value ?? fallback;

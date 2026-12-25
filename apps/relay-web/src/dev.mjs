@@ -19,6 +19,10 @@ await startStaticServer({
       root: join(repositoryRoot, "packages/movement"),
     },
     {
+      urlPrefix: "/packages/design/",
+      root: join(repositoryRoot, "packages/design"),
+    },
+    {
       urlPrefix: "/screenshots/",
       root: join(repositoryRoot, "docs/images", release.version),
     },

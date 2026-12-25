@@ -182,7 +182,9 @@ export function renderGlyphSvg(
 
 /** Escape a value before inserting it into SVG XML text or an attribute. */
 function escapeXml(value: unknown): string {
+  // XML 1.0 forbids most control characters and lone surrogates even when escaped.
   return String(value)
+    .replace(/[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu, "\uFFFD")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

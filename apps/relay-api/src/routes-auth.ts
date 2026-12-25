@@ -7,20 +7,14 @@ import { AuthenticationBusyError, type AuthSession } from "@practice-relay/auth"
 import { actorFrom, requireActor } from "./access.ts";
 import { readJson, sendJson, sendProblem } from "./api-http.ts";
 import type { RequestContext, RouteResult } from "./request-context.ts";
-
-function loginSource(ctx: RequestContext): string {
-  const request: {
-    readonly socket?: { readonly remoteAddress?: string };
-  } = ctx.req;
-  return request.socket?.remoteAddress ?? "unknown";
-}
+import { requestSource } from "./request-source.ts";
 
 async function serveLogin(ctx: RequestContext): Promise<void> {
   const { req, res, runtime } = ctx;
   const body = await readJson<{ userId?: string; password?: string }>(req);
   const userId = typeof body.userId === "string" ? body.userId : "";
   const password = typeof body.password === "string" ? body.password : "";
-  const source = loginSource(ctx);
+  const source = requestSource(ctx);
   const account = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(userId)
     ? `account:${userId}`
     : `invalid:${createHash("sha256").update(userId).digest("hex")}`;

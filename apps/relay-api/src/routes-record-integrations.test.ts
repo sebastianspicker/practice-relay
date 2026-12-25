@@ -39,7 +39,7 @@ async function integrationHarness(existingTrack = false): Promise<IntegrationHar
     role: "faculty",
   });
   if (existingTrack) {
-    record = addTrack(record, { id: "otio-tr-0", type: "audio", label: "Existing" });
+    record = addTrack(record, { id: "existing", type: "audio", label: "Existing" });
   }
   (await store.create(record));
   return {
@@ -128,14 +128,23 @@ test("OTIO import persists valid tracks and takes without trusting target_url as
   };
   assert.ok(body.warnings.some((warning) => warning.code === "GAP_SKIPPED"));
   const record = (await harness.store.get(harness.id))!;
-  assert.deepEqual(record.tracks.map((track) => track.id), ["otio-tr-0"]);
-  assert.equal(record.takes[0]?.id, "otio-take-0");
+  assert.match(record.tracks[0]!.id, /^otio-tr-[0-9a-f]{12}$/);
+  assert.match(record.takes[0]!.id, /^otio-take-[0-9a-f]{12}$/);
   assert.equal(record.takes[0]?.mediaPath, undefined);
 });
 
-test("invalid OTIO track kind or ref returns 400 before persistence", async () => {
+test("a second timeline is added and an identical repeat reports nothing imported", async () => {
+  const harness = (await integrationHarness());
+  const first = otioDocument("video", "https://partner.example/a.mp4");
+  await dispatchOtio(harness, first);
+  await dispatchOtio(harness, otioDocument("audio", "https://partner.example/b.wav"));
+  assert.deepEqual((await harness.store.get(harness.id))!.tracks.map((track) => track.type), ["video", "audio"]);
+  const repeat = JSON.parse((await dispatchOtio(harness, first)).response.body);
+  assert.deepEqual([repeat.imported, repeat.skipped], [{ tracks: 0, takes: 0 }, { tracks: 1, takes: 1 }]);
+});
+
+test("invalid OTIO track ref returns 400 before persistence", async () => {
   for (const [document, detail, existingTrack] of [
-    [otioDocument("unsupported"), "track type must be supported", false],
     [otioDocument("video", 42), "track ref must be a string of at most 4096 characters", false],
   ] as const) {
     const harness = (await integrationHarness(existingTrack));
@@ -151,7 +160,7 @@ test("invalid OTIO track kind or ref returns 400 before persistence", async () =
   }
 });
 
-test("malformed duplicate generated OTIO track IDs remain ignored", async () => {
+test("an unsupported OTIO track kind is skipped with a warning", async () => {
   const harness = (await integrationHarness(true));
   const response = await dispatchOtio(harness, otioDocument("unsupported"));
 
@@ -159,8 +168,9 @@ test("malformed duplicate generated OTIO track IDs remain ignored", async () => 
   assert.equal((await revision(harness)), 1);
   assert.deepEqual(
     (await harness.store.get(harness.id))?.tracks,
-    [{ id: "otio-tr-0", type: "audio", label: "Existing" }],
+    [{ id: "existing", type: "audio", label: "Existing" }],
   );
+  assert.ok(JSON.parse(response.response.body).warnings.some((warning: { message: string }) => /unsupported kind/.test(warning.message)));
 });
 
 test("OTIO import accepts real-world capitalised track kinds", async () => {

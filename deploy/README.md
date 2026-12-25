@@ -11,6 +11,7 @@ deployment profile, and CI does not depend on Docker or MinIO.
 | [`Dockerfile.practice-relay-api`](Dockerfile.practice-relay-api) | Node and pnpm image for the API service |
 | [`docker-entrypoint-practice-relay-api.sh`](docker-entrypoint-practice-relay-api.sh) | Maps mounted secret files for clients that need environment variables |
 | [`prometheus/practice-relay.yml`](prometheus/practice-relay.yml) | Optional local Prometheus scrape configuration |
+| [`compose.integration.yml`](compose.integration.yml) | Disposable PostgreSQL and MinIO services for local integration tests |
 | `secrets/` | Secret file layout and safe placeholders |
 
 ## Requirements
@@ -33,8 +34,13 @@ placeholder. Do not commit the results.
 ```bash
 mkdir -p deploy/secrets/local
 cp deploy/secrets/example/* deploy/secrets/local/
+chmod 600 deploy/secrets/local/*
 docker compose -f docker-compose.production-lab.yml up --build
 ```
+
+The API reads only private files (mode 0600) and runs as the unprivileged `node`
+user (uid 1000). On a Linux host with another uid, make the files readable for it
+with `sudo chown 1000:1000 deploy/secrets/local/*`.
 
 The services refuse blank and known placeholder credentials. See
 `secrets/README.md` for the expected files and operator checks.
@@ -74,6 +80,18 @@ media volume, so a complete lab backup needs an independent object-store backup.
 See [`../docs/relay/operations.md`](../docs/relay/operations.md) for the
 implemented routes and restore constraints.
 
+### Upgrade volumes created by the earlier root image
+
+Earlier images ran as root, so their volumes belong to root and the API now
+rejects them. Change the ownership once:
+
+```bash
+docker compose -f docker-compose.production-lab.yml down
+docker compose -f docker-compose.production-lab.yml build practice-relay-api
+docker compose -f docker-compose.production-lab.yml run --rm --no-deps --user root --entrypoint chown practice-relay-api -R node:node /var/lib/practice-relay/data /var/lib/practice-relay/media
+docker compose -f docker-compose.production-lab.yml up -d
+```
+
 ## Local validation without Docker
 
 The API build emits and starts the filtered production package from a temporary
@@ -95,7 +113,9 @@ machine needs access, put an authenticated TLS-terminating reverse proxy in fron
 of the API and review the security assumptions first; this repository does not
 provide that proxy. Configure the proxy's exact `Host` value in
 `PRACTICE_RELAY_ALLOWED_HOSTS` and any browser client's exact origin in
-`PRACTICE_RELAY_ALLOWED_ORIGINS`.
+`PRACTICE_RELAY_ALLOWED_ORIGINS`. Set `PRACTICE_RELAY_TRUSTED_PROXY` to the proxy's
+IP address so that login limits count each client separately; the proxy must
+append the client address to `X-Forwarded-For`.
 
 ## Stop the stack
 

@@ -14,7 +14,7 @@ export const LOCAL_SUITES = [
   { workspace: "packages/handoff", tests: "tests", command: "node --import tsx --test tests/*.test.ts" },
   { workspace: "packages/movement", tests: "tests", command: "node scripts/generate-motif-contract.mjs --check && node --import tsx --test tests/*.test.ts" },
   { workspace: "packages/movement-toolkit", tests: "tests", command: "node --import tsx --test tests/*.test.*" },
-  { workspace: "apps/relay-web", tests: "test", command: "node --test test/*.verify.mjs && node --import tsx --test test/role-parity.test.mjs" },
+  { workspace: "apps/relay-web", tests: "test", command: "node --import tsx --test test/*.mjs" },
   { workspace: "apps/lti-simulator", tests: "test", command: "node --test test/*.verify.mjs" },
   { workspace: "apps/movement-workbench", tests: "test", command: "node --test test/*.verify.mjs" },
   { workspace: "apps/movement-schema-site", tests: "test", command: "node --import tsx --test test/*.verify.mjs" },

@@ -104,14 +104,22 @@ const supportedRoleMember = (
   member: ConfiguredPatchMember,
 ): member is { userId: string; role: Role } => isRole(member.role);
 
+/** Whether a member list makes someone admin who is not admin in this version of the record. */
+const addsAdmin = (record: WorkRecord, members: ReadonlyArray<{ userId: string; role?: unknown }>): boolean =>
+  members.some((member) => member.role === "admin" && !record.members.some(
+    (existing) => existing.userId === member.userId && existing.role === "admin"));
+
+const isOperationsAdmin = (ctx: RequestContext, userId: string): boolean =>
+  ctx.runtime.auth.getUser(userId)?.defaultRole === "admin";
+
 const adminAssignmentProblem = (
   ctx: RequestContext,
   actorUserId: string,
+  record: WorkRecord,
   members: ConfiguredPatchMember[],
 ): boolean => {
   if (
-    members.some((member) => member.role === "admin") &&
-    ctx.runtime.auth.getUser(actorUserId)?.defaultRole !== "admin"
+    addsAdmin(record, members) && !isOperationsAdmin(ctx, actorUserId)
   ) {
     sendProblem(
       ctx.res,
@@ -123,6 +131,28 @@ const adminAssignmentProblem = (
   }
   return false;
 };
+
+/** Every record needs someone who can still manage members and permissions. */
+function assertRetainsManager(record: WorkRecord): void {
+  if (!record.members.some((member) => member.role === "faculty" || member.role === "admin")) {
+    throw new Error("members must retain a faculty or admin member");
+  }
+}
+
+/** Apply one member change under the invitation and retention rules. */
+function memberChange(
+  record: WorkRecord,
+  member: { userId: string; role: Role },
+  managesMembers: boolean,
+): WorkRecord {
+  const existing = record.members.find((candidate) => candidate.userId === member.userId);
+  if (existing && !managesMembers) {
+    throw new WorkRecordRoleDeniedError("role denied: only member managers may change an existing member");
+  }
+  const next = addMember(record, member);
+  if (existing?.role === "faculty" || existing?.role === "admin") assertRetainsManager(next);
+  return next;
+}
 
 const replaceMembers = (
   ctx: RequestContext,
@@ -141,10 +171,7 @@ const replaceMembers = (
       }
       candidate = addMember(candidate, member);
     }
-    if (!candidate.members.some((member) =>
-      member.role === "faculty" || member.role === "admin")) {
-      throw new Error("members must retain a faculty or admin member");
-    }
+    assertRetainsManager(candidate);
     return candidate.members;
   });
   return validated.ok ? { ...record, members: validated.value } : undefined;
@@ -166,7 +193,7 @@ const applyMembersPatch = (
   }
   const configuredMembers = configuredMembersProblem(ctx, members);
   if (!configuredMembers) return undefined;
-  if (adminAssignmentProblem(ctx, actorUserId, configuredMembers)) return undefined;
+  if (adminAssignmentProblem(ctx, actorUserId, record, configuredMembers)) return undefined;
   return replaceMembers(ctx, record, configuredMembers);
 };
 
@@ -199,11 +226,16 @@ async function patchRecord(
   );
   if (!next) return;
   const revision = ownDataValue(body, "revision");
-  const saved = await mutateRecord(ctx, recordId, (latest) => ({
-    ...latest,
-    ...(title.present ? { title: next.title } : {}),
-    ...(members.present ? { members: next.members } : {}),
-  }), {
+  const saved = await mutateRecord(ctx, recordId, (latest) => {
+    if (members.present && addsAdmin(latest, next.members) && !isOperationsAdmin(ctx, actorUserId)) {
+      throw new WorkRecordRoleDeniedError("role denied: only an operations admin may assign admin");
+    }
+    return {
+      ...latest,
+      ...(title.present ? { title: next.title } : {}),
+      ...(members.present ? { members: next.members } : {}),
+    };
+  }, {
     mutations: [...(title.present ? ["edit_record" as const] : []), ...(members.present ? ["edit_members" as const] : [])],
     revision: revision.present ? revision.value : undefined,
     kind: "patch",
@@ -265,11 +297,16 @@ async function addRecordMember(
     );
     return;
   }
+  const managesMembers = canMutate(record, actor, "edit_members");
+  if (!managesMembers && record.members.some((existing) => existing.userId === member.userId)) {
+    sendProblem(ctx.res, 403, "Forbidden", "only member managers may change an existing member");
+    return;
+  }
   const next = attemptRequestValue(ctx.res, () => {
     if (!supportedRoleMember(member)) {
       throw new Error("role must be a supported record role");
     }
-    return addMember(record, member);
+    return memberChange(record, member, managesMembers);
   });
   if (!next.ok) return;
   const saved = await mutateRecord(ctx, recordId, (latest) => {
@@ -280,7 +317,7 @@ async function addRecordMember(
       }
     }
     if (!supportedRoleMember(member)) throw new Error("role must be a supported record role");
-    return addMember(latest, member);
+    return memberChange(latest, member, canMutate(latest, actor, "edit_members"));
   }, { mutations: [], kind: "add-member" });
   sendJson(ctx.res, 200, saved);
 }

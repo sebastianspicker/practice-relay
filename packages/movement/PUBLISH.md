@@ -17,30 +17,8 @@ authorizes an npm publish.
 ## Exports map
 
 Keep the map explicit when un-privatizing, so external implementers cannot import
-internal tests:
-
-```json
-{
-  "exports": {
-    ".": {
-      "types": "./dist/src/index.d.ts",
-      "import": "./dist/src/index.js"
-    },
-    "./browser": {
-      "types": "./browser/index.d.mts",
-      "import": "./browser/index.mjs"
-    },
-    "./schemas/*": "./schemas/*",
-    "./fixtures/corpus/*": "./fixtures/corpus/*",
-    "./vocabulary/*": "./vocabulary/*",
-    "./glyphs": {
-      "types": "./dist/glyphs/index.d.ts",
-      "import": "./dist/glyphs/index.js"
-    },
-    "./package.json": "./package.json"
-  }
-}
-```
+internal tests. [`package.json`](package.json) is the authority; its current map is
+already limited to the public entry points.
 
 `pnpm --filter @practice-relay/movement build` emits runnable root and glyph
 JavaScript plus declarations to `dist/`. Before a first public publish, set
@@ -89,7 +67,7 @@ Before publishing any MvEI package:
 - [ ] `exports` map present, with no accidental deep imports into tests
 - [ ] `version` semver aligned with the change scope
 - [ ] Toolkit depends on `@practice-relay/movement` through a workspace range, not a forked schema copy
-- [ ] Tests green: `pnpm check:contracts` plus the package `test` script
+- [ ] Tests green: `pnpm check:contracts` and `pnpm check:local`
 - [ ] No unsupported superlatives in README or UI copy
 
 ## Non-claims

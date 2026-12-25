@@ -1,5 +1,6 @@
 /** Characterization of shared database migration and transaction behavior using a fake Database. */
 import assert from "node:assert/strict";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { test } from "node:test";
 import pg from "pg";
 import {
@@ -52,9 +53,9 @@ test("migrateDatabase runs one transaction: table, advisory lock, then each migr
   await migrateDatabase(database, "record-store", migrations);
   assert.equal(transactions(), 1);
   assert.ok(calls.every((call) => call.inTransaction));
-  assert.match(calls[0]!.text, /^\s*CREATE TABLE IF NOT EXISTS practice_relay_migrations/u);
-  assert.equal(calls[1]!.text, "SELECT pg_advisory_xact_lock(hashtext($1))");
-  assert.deepEqual(calls[1]!.values, ["practice-relay:migrate:record-store"]);
+  assert.equal(calls[0]!.text, "SELECT pg_advisory_xact_lock(hashtext($1))");
+  assert.deepEqual(calls[0]!.values, ["practice-relay:migrate:record-store"]);
+  assert.match(calls[1]!.text, /^\s*CREATE TABLE IF NOT EXISTS practice_relay_migrations/u);
   assert.deepEqual(calls.slice(2).map((call) => call.text), [
     "SELECT migration_id FROM practice_relay_migrations WHERE component = $1 AND migration_id = $2",
     "CREATE TABLE first_table (id int)",
@@ -83,7 +84,7 @@ test("migrateDatabase defaults to the database component with no migrations", as
   const { database, calls } = fakeDatabase();
   await migrateDatabase(database);
   assert.equal(calls.length, 2);
-  assert.deepEqual(calls[1]!.values, ["practice-relay:migrate:database"]);
+  assert.deepEqual(calls[0]!.values, ["practice-relay:migrate:database"]);
 });
 
 test("migrateDatabase skips ids already recorded, making re-application idempotent", async () => {
@@ -92,8 +93,8 @@ test("migrateDatabase skips ids already recorded, making re-application idempote
   calls.length = 0;
   await migrateDatabase(database, "record-store", migrations);
   assert.deepEqual(calls.map((call) => call.text.slice(0, 20)), [
-    "\nCREATE TABLE IF NOT",
     "SELECT pg_advisory_x",
+    "\nCREATE TABLE IF NOT",
     "SELECT migration_id ",
     "SELECT migration_id ",
   ]);
@@ -187,6 +188,8 @@ async function withScriptedPool<T>(
       if (text === failOn) throw new Error(`scripted failure on ${text}`);
       return { rows: [], rowCount: 0 };
     },
+    on() {},
+    off() {},
     release(error?: Error) { log.push(error ? `release:${error.message}` : "release"); },
   };
   const original = pg.Pool.prototype.connect;
@@ -259,4 +262,32 @@ test("an idle pool client error does not crash the process", async () => {
     pg.Pool.prototype.end = original;
     console.error = originalError;
   }
+});
+
+test("a connection lost between transaction queries rejects instead of crashing", async (t) => {
+  const message = (type: string, body: Buffer) => {
+    const head = Buffer.alloc(5);
+    head.write(type);
+    head.writeInt32BE(body.length + 4, 1);
+    return Buffer.concat([head, body]);
+  };
+  const idle = message("Z", Buffer.from("T"));
+  const sockets: Socket[] = [];
+  const server = createServer((socket) => {
+    sockets.push(socket);
+    socket.on("error", () => undefined);
+    socket.once("data", () => {
+      socket.write(Buffer.concat([message("R", Buffer.alloc(4)), idle]));
+      socket.on("data", () => socket.write(Buffer.concat([message("C", Buffer.from("BEGIN\0")), idle])));
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const database = createDatabase({ connectionString: `postgres://user:secret@127.0.0.1:${port}/db` });
+  t.after(async () => { await database.close(); server.close(); });
+  await assert.rejects(database.transaction(async (tx) => {
+    sockets.forEach((socket) => socket.destroy());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await tx.query("SELECT 1");
+  }));
 });

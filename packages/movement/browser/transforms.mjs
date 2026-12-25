@@ -3,6 +3,8 @@ export const MOTIF_TO_SUBSET_LOSSINESS = [
     "Effort symbols (effort_strong/light) collapse to level high/low without full Effort graph",
     "Phrase markers become stillness on body column - no phrasing barline model",
     "Locomotion walk/run alternate support columns; travel maps to path (shape still simplified)",
+    "Balance becomes stillness, twist becomes a left turn, and gestures are placed on the right side",
+    "Every symbol lasts 2 beats; durationHint is not converted",
     "No floor plan / stage geography",
     "Multi-limb simultaneity approximated via simultaneousGroup + column; not full Laban staff density",
     "Not professional Labanotation density; not LabanWriter visual parity",
@@ -21,7 +23,7 @@ function mapMotifSymbol(symbol, options = {}) {
 }
 /** Map a gesture token to its pedagogical limb column. */
 function gestureMotifMapping(symbol) {
-    const warnings = [];
+    const warnings = [`${symbol} → right side (source names no side)`];
     return { kind: "gesture", column: symbol.includes("leg") ? "leg_right" : "arm_right", direction: "place", level: "middle", warnings };
 }
 /** Map vertical-level support tokens and retain their documented loss warning. */
@@ -51,9 +53,9 @@ function motifFixedMapping(symbol) {
         ["phrase_begin", { kind: "stillness", column: "body", direction: "place", level: "middle", warnings: ["phrase_begin → stillness (no phrasing barline)"] }],
         ["phrase_end", { kind: "stillness", column: "body", direction: "place", level: "middle", warnings: ["phrase_end → stillness (no phrasing barline)"] }],
         ["turn", { kind: "turn", column: "body", direction: "right", level: "middle", warnings: [] }],
-        ["twist", { kind: "turn", column: "body", direction: "left", level: "middle", warnings: [] }],
+        ["twist", { kind: "turn", column: "body", direction: "left", level: "middle", warnings: ["twist → turn left (twist not distinguished)"] }],
         ["stillness", { kind: "stillness", column: "body", direction: "place", level: "middle", warnings: [] }],
-        ["balance", { kind: "stillness", column: "body", direction: "place", level: "middle", warnings: [] }],
+        ["balance", { kind: "stillness", column: "body", direction: "place", level: "middle", warnings: ["balance → stillness (lossy)"] }],
     ]);
     return mappings.get(symbol);
 }
@@ -86,6 +88,7 @@ export function motifToLabanSubset(doc) {
             supportIndex: isSupportLike ? supportIndex++ : undefined,
         });
         allWarnings.push(...mapped.warnings.map((w) => `${item.id}: ${w}`));
+        if (item.durationHint) allWarnings.push(`${item.id}: durationHint "${item.durationHint}" → 2 beats`);
         const beatOffset = (i % 2) * 2;
         return {
             id: item.id,

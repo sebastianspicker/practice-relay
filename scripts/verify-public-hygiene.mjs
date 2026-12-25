@@ -297,11 +297,11 @@ function verifyPagesDemoEvidence(root, errors) {
 
   const workflow = readRepositoryText(root, PAGES_WORKFLOW_PATH);
   const workflowRequirements = [
-    ["Node 24 setup", /actions\/setup-node@[0-9a-f]{40} # v4[\s\S]*node-version:\s*24/u],
+    ["Node 24 setup", /actions\/setup-node@[0-9a-f]{40} # v\d+[\s\S]*node-version:\s*24/u],
     ["relay-web static build", /node apps\/relay-web\/scripts\/build\.mjs/u],
-    ["Pages artifact upload", /actions\/upload-pages-artifact@[0-9a-f]{40} # v3/u],
+    ["Pages artifact upload", /actions\/upload-pages-artifact@[0-9a-f]{40} # v\d+/u],
     ["relay-web static artifact path", /path:\s*apps\/relay-web\/dist/u],
-    ["Pages deployment", /actions\/deploy-pages@[0-9a-f]{40} # v4/u],
+    ["Pages deployment", /actions\/deploy-pages@[0-9a-f]{40} # v\d+/u],
   ];
   for (const [label, pattern] of workflowRequirements) {
     if (!pattern.test(workflow)) errors.push(`Pages demo workflow lacks ${label}`);
@@ -364,6 +364,14 @@ function verifyCandidateResidue(root, errors) {
   }
 }
 
+/** Tracked files that match a protected pattern on purpose: documentation and placeholders. */
+const PUBLIC_PROTECTED_PATHS = /^(?:\.codacy\/codacy\.yaml|\.env\.example|data\/README\.md|deploy\/secrets\/(?:README\.md|example\/[^/]+))$/u;
+
+/** Return tracked paths that belong to local state or secrets and must never be published. */
+export function findTrackedProtectedPaths(paths) {
+  return paths.filter((path) => isProtectedRepositoryPath(path) && !PUBLIC_PROTECTED_PATHS.test(path));
+}
+
 function verifyStrictExternalState(root, strict, errors, warnings) {
   const security = readRepositoryText(root, "SECURITY.md");
   if (hasUnconfiguredConfidentialReporting(security)) {
@@ -378,6 +386,9 @@ function verifyStrictExternalState(root, strict, errors, warnings) {
     (strict ? errors : warnings).push("Git metadata is unavailable; tracked-set and clean-tree checks were skipped");
     return;
   }
+  const tracked = spawnSync(TRUSTED_GIT_EXECUTABLE, ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  if (tracked.status !== 0) errors.push("git ls-files failed");
+  else errors.push(...findTrackedProtectedPaths(tracked.stdout.split("\0").filter(Boolean)).map((path) => `protected path is tracked: ${path}`));
   const status = spawnSync(TRUSTED_GIT_EXECUTABLE, ["status", "--short"], {
     cwd: root,
     encoding: "utf8",

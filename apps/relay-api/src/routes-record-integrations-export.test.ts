@@ -220,7 +220,9 @@ function consentSummaryRecord(consents: Array<[subjectId: string, purposes: stri
 function exportedPurposes(record: WorkRecord): string[] {
   const pkg = packageExport(record, undefined, "") as unknown as ConsentSummaryPackage;
   const root = pkg.roCrateMetadata["@graph"].find((node) => node["@id"] === "./");
-  assert.deepEqual((root?.["workRecord:consentSummary"] as { purposes: string[] }).purposes, pkg.manifest.consentSummary.purposes);
+  const summaryId = (root?.["workRecord:consentSummary"] as { "@id": string })["@id"];
+  const summary = pkg.roCrateMetadata["@graph"].find((node) => node["@id"] === summaryId);
+  assert.deepEqual(summary?.["workRecord:purposes"], pkg.manifest.consentSummary.purposes);
   return pkg.manifest.consentSummary.purposes;
 }
 

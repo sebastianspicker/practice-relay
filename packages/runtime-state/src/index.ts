@@ -15,4 +15,4 @@ export {
   migrateRuntimeState,
   RUNTIME_STATE_MIGRATIONS,
 } from "./migrations.js";
-export { canonicalAccount } from "./support.js";
+export { canonicalAccount, isLtiCapacityError, LtiCapacityError } from "./support.js";

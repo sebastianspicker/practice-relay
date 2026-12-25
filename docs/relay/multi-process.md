@@ -91,8 +91,9 @@ shipped migration.
 Prepare a private media inventory with shape `{ "version": 1, "entries": [] }`.
 Each non-empty entry carries the existing media metadata and a `state` of
 `attached` or `cleanup_pending`, and includes retained replaced objects since
-they still consume quota. The media-store `scanFilesystemMediaInventory` export
-reads and hashes existing filesystem sidecars without changing them; preserve its
+they still consume quota. The media-store `scanFilesystemMediaInventory(root)`
+export reads and hashes the objects in the store's state file and in older
+sidecars without changing them; preserve its
 output as an owner-only JSON file. An empty inventory must still be explicit.
 
 Configure the intended destination filesystem media root or S3 endpoint and

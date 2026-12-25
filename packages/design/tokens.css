@@ -1,0 +1,57 @@
+/**
+ * Shared design tokens for Practice Relay and MvEI.
+ * Neutrals carry the interface, one accent marks action, and each status colour has exactly one meaning.
+ * MvEI surfaces set data-brand="mvei" on the root element to switch the accent.
+ */
+@font-face { font-family: "Archivo"; src: url("./fonts/Archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Archivo"; src: url("./fonts/Archivo-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Spline Sans Mono"; src: url("./fonts/SplineSansMono-latin.woff2") format("woff2"); font-weight: 300 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Spline Sans Mono"; src: url("./fonts/SplineSansMono-latin-ext.woff2") format("woff2"); font-weight: 300 700; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces: page, inset area, pressed or selected area. */
+  --bg: light-dark(#ffffff, #0e1214);
+  --bg-2: light-dark(#f2f5f6, #181e21);
+  --bg-3: light-dark(#e3e8eb, #263036);
+
+  --ink: light-dark(#101417, #f1f4f5);
+  --ink-2: light-dark(#424d55, #b9c4ca);
+  --ink-3: light-dark(#59646c, #9ba8b0);
+
+  /* Structure, and the firmer line that control outlines need for 3:1. */
+  --line: light-dark(#d0d7db, #333e44);
+  --line-strong: light-dark(#75818a, #7b8992);
+
+  /* Action. One accent per brand. */
+  --accent: light-dark(#00657a, #4cc4de);
+  --accent-press: light-dark(#004a5a, #86dbed);
+  --on-accent: light-dark(#ffffff, #06181d);
+
+  /* Status. Granted stays quiet; anything that blocks a handoff is a solid block. */
+  --granted: light-dark(#1c6b2c, #74cf86);
+  --missing: light-dark(#ffc21a, #ffc93d);
+  --on-missing: light-dark(#1f1700, #1f1700);
+  --denied: light-dark(#b3201a, #ff8178);
+  --on-denied: light-dark(#ffffff, #2b0503);
+  --withdrawn: light-dark(#66359e, #c5a1f5);
+  --on-withdrawn: light-dark(#ffffff, #1f0a38);
+
+  --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Spline Sans Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --t-xs: 12px; --t-sm: 13px; --t-md: 15px; --t-lg: 18px; --t-xl: 22px; --t-2xl: 30px;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  --gutter: 40px;
+  --control: 40px;
+  --r: 3px;
+  --dur: 120ms;
+}
+:root[data-brand="mvei"] {
+  --accent: light-dark(#1746d1, #8fb0ff);
+  --accent-press: light-dark(#0f329b, #b9ceff);
+  --on-accent: light-dark(#ffffff, #07133a);
+}
+@media (max-width: 1100px) { :root { --gutter: 24px; } }
+@media (max-width: 640px) { :root { --gutter: 16px; --control: 44px; } }

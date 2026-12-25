@@ -9,8 +9,16 @@ const subjectType = {
   Other: "Thing",
 } as const;
 
-function artifactEntityId(id: string): string {
-  return `#artifact-${encodeURIComponent(id)}`;
+/** Use a unique absolute web address as the entity id, else a local fragment. */
+function artifactEntityIds(artifacts: readonly { id: string; contentUrl?: string }[]): Map<string, string> {
+  const used = new Set<string>();
+  return new Map(artifacts.map(({ id, contentUrl }) => {
+    if (contentUrl && /^https?:/iu.test(contentUrl) && URL.canParse(contentUrl) && !used.has(contentUrl)) {
+      used.add(contentUrl);
+      return [id, contentUrl];
+    }
+    return [id, `#artifact-${encodeURIComponent(id)}`];
+  }));
 }
 
 function subjectEntityId(id: string): string {
@@ -39,10 +47,13 @@ export function writeEvidenceRoCrate13(
   const subjects = canonical.representedSubjects.filter((subject) =>
     representedSubjectIds.has(subject.id),
   );
+  const entityIds = artifactEntityIds(artifacts);
+  const isDataEntity = (id: string) => !entityIds.get(id)!.startsWith("#");
+  const reference = (artifact: { id: string }) => ({ "@id": entityIds.get(artifact.id)! });
   const descriptor = {
     "@id": "ro-crate-metadata.json",
     "@type": "CreativeWork",
-    conformsTo: "https://w3id.org/ro/crate/1.3",
+    conformsTo: { "@id": "https://w3id.org/ro/crate/1.3" },
     about: { "@id": "./" },
   };
   const root = {
@@ -50,8 +61,11 @@ export function writeEvidenceRoCrate13(
     "@type": "Dataset",
     name: `Evidence export for ${canonical.id}`,
     identifier: canonical.id,
-    conformsTo: "https://w3id.org/ro/crate/1.3",
-    hasPart: artifacts.map((artifact) => ({ "@id": artifactEntityId(artifact.id) })),
+    description: "Metadata and references for the approved evidence. Media files are not included.",
+    datePublished: new Date().toISOString(),
+    // Web-addressable evidence is data; evidence without a resolvable address is only described.
+    hasPart: artifacts.filter((artifact) => isDataEntity(artifact.id)).map(reference),
+    mentions: artifacts.filter((artifact) => !isDataEntity(artifact.id)).map(reference),
   };
   const subjectEntities = subjects.map((subject) => ({
     "@id": subjectEntityId(subject.id),
@@ -59,8 +73,9 @@ export function writeEvidenceRoCrate13(
     name: subject.label,
   }));
   const artifactEntities = artifacts.map((artifact) => ({
-    "@id": artifactEntityId(artifact.id),
-    "@type": "File",
+    "@id": entityIds.get(artifact.id)!,
+    "@type": isDataEntity(artifact.id) ? "File" : "CreativeWork",
+    identifier: artifact.id,
     name: artifact.name,
     ...(artifact.mediaType === undefined ? {} : { encodingFormat: artifact.mediaType }),
     ...(artifact.contentUrl === undefined ? {} : { contentUrl: artifact.contentUrl }),

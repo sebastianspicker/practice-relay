@@ -10,7 +10,6 @@ approval.
 - [ ] Practice Relay, MvEI, MvEI Workbench, and the shared WorkRecord contracts use their documented roles.
 - [ ] Practice Relay and MvEI Workbench remain separate applications.
 - [ ] Current docs distinguish implementation, incomplete work, and planned or external gates.
-- [ ] Claim guards pass.
 
 ## Installation and local gates
 

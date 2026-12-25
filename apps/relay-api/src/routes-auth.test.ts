@@ -293,3 +293,17 @@ test("malformed and overlong login IDs do not alias valid account admission", as
   assert.ok(supplied.includes(valid + "suffix"), "full identifier reaches equivalent unknown-user verification");
   assert.equal((await request(runtime, "/auth/login", "POST", { body: { userId: valid, password: "wrong" } })).response.statusCode, 401);
 });
+
+test("a forwarded address counts only when the peer is the trusted proxy", async () => {
+  const runtime = authRuntime();
+  const sources: string[] = [];
+  runtime.coordination.beginLogin = async ({ source }) => { sources.push(source); return undefined; };
+  const headers = { "x-forwarded-for": "198.51.100.9, 203.0.113.7" };
+  const send = (remoteAddress: string, extra = headers) => request(runtime, "/auth/login", "POST", { body: { userId: "u", password: "p" }, headers: extra, socket: { remoteAddress } });
+  await send("10.0.0.5");
+  runtime.ingress = { ...runtime.ingress, trustedProxy: "10.0.0.5" };
+  await send("::ffff:10.0.0.5");
+  await send("10.0.0.6");
+  await send("10.0.0.5", { "x-forwarded-for": "not-an-address" });
+  assert.deepEqual(sources, ["10.0.0.5", "203.0.113.7", "10.0.0.6", "10.0.0.5"]);
+});

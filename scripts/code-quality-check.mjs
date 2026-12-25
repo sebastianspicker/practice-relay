@@ -23,7 +23,6 @@ import {
 import { isProtectedRepositoryPath } from "./protected-paths.mjs";
 
 export {
-  extractModuleScripts,
   findArityViolations,
   findComplexityViolations,
   findSyntaxViolations,

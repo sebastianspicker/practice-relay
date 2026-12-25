@@ -36,7 +36,7 @@ between them. The monorepo also contains **MvEI** (Movement Encoding Initiative)
 a separate movement-schema and authoring effort that Practice Relay can reference
 without depending on.
 
-![Practice Relay movement workspace with a rehearsal still and a partial Motif phrase](docs/images/0.4.0-alpha.1/relay-web-movement.png)
+![Practice Relay handoff: the verdict is blocked because one performer has not decided, and a table shows each person's permission per evidence item](docs/images/0.4.0-alpha.1/relay-web-handoff.png)
 
 ## Try it
 
@@ -47,20 +47,20 @@ without depending on.
 
 ## Screenshot tour
 
-**Handoff review** — evidence, intended purpose and destination, and
-participant-level permissions gathered before an export decision.
+**Movement** — a Motif phrase on a time ruler that can be added to a record's
+evidence.
 
-![Practice Relay handoff review showing evidence, intended use, and recorded permissions](docs/images/0.4.0-alpha.1/relay-web-handoff.png)
+![Practice Relay movement view with a phrase of four symbols on a time ruler](docs/images/0.4.0-alpha.1/relay-web-movement.png)
 
 **MvEI Workbench** — local authoring for Motif and the pedagogical Laban subset,
 validated against the canonical schemas.
 
-![MvEI Workbench showing a Motif document, controlled palette, and canvas tiles](docs/images/0.4.0-alpha.1/mvei-workbench.png)
+![MvEI Workbench with a button for each symbol, a phrase of six symbols, and a simplified Laban staff](docs/images/0.4.0-alpha.1/mvei-workbench.png)
 
 **MvEI schema site** — the profile, vocabulary, and corpus reference for
 implementers, generated from the packaged contracts.
 
-![MvEI schema site listing profiles, corpus samples, and boundaries](docs/images/0.4.0-alpha.1/mvei-schema-site.png)
+![MvEI schema site with tables of profiles and corpus examples](docs/images/0.4.0-alpha.1/mvei-schema-site.png)
 
 Regenerate these with `pnpm screenshots` after interface changes. The
 Pages build stages them into the tour above from `apps/relay-web/dist`.
@@ -88,6 +88,7 @@ flowchart LR
 | [`packages/handoff`](packages/handoff) | Package integrity, RO-Crate, ZIP, and declared-loss projections |
 | [`packages/movement`](packages/movement) | MvEI schemas, vocabulary, glyphs, corpus, and browser transforms |
 | [`packages/movement-toolkit`](packages/movement-toolkit) | MvEI validation, capture, import, reading, and engraving CLIs |
+| [`packages/design`](packages/design) | Shared colours, type, base styles, fonts, and marks |
 | `packages/{auth,lti,media-store,record-store,runtime-state,database}` | Authentication, protocol, media, and persistence adapters |
 
 The graph runs in one direction: applications depend on packages, packages never
@@ -104,8 +105,7 @@ corepack enable
 pnpm install --frozen-lockfile
 ```
 
-Open the static workspace (no API needed; it falls back to a labelled synthetic
-record):
+Open the static workspace (no API needed for its demo with invented data):
 
 ```bash
 pnpm --filter @practice-relay/relay-web dev
@@ -179,7 +179,7 @@ These maintained projects cover similar ground.
 
 | Project | What it is | Type | Link |
 |---|---|---|---|
-| Describo | RO-Crate metadata editor | open source | [describo.github.io](https://describo.github.io/) |
+| Describo (no longer maintained) | RO-Crate metadata editor | open source | [describo.github.io](https://describo.github.io/) |
 | Crate-O | Browser-based RO-Crate editor | open source | [github.com](https://github.com/Language-Research-Technology/crate-o) |
 | ro-crate-py | Python library for creating and reading RO-Crates | open source | [github.com](https://github.com/ResearchObject/ro-crate-py) |
 | RDMO | Research data management planning (not an RO-Crate tool) | open source | [rdmorganiser.github.io](https://rdmorganiser.github.io/) |

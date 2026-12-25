@@ -1,8 +1,9 @@
-/** Practice Relay workspace styles, "Marking" system: tokens first, then shell, then each task context. */
-@import "./styles/tokens.css";
-@import "./styles/base.css";
+/** Practice Relay styles: shared design package first, then the shell, then each view. */
+@import "./packages/design/tokens.css";
+@import "./packages/design/base.css";
 @import "./styles/shell.css";
-@import "./styles/movement.css";
-@import "./styles/evidence.css";
 @import "./styles/handoff.css";
+@import "./styles/evidence.css";
+@import "./packages/movement/browser/phrase-editor.css";
+@import "./styles/movement.css";
 @import "./styles/dialog.css";

@@ -29,13 +29,15 @@ export function addTrack(record: WorkRecord, track: Track): WorkRecord {
 /** Adds or merges a take while reconciling both take indexes. */
 export function addTake(record: WorkRecord, take: Take): WorkRecord {
   assertTake(take);
+  // An omitted field must not erase what an earlier upload or edit recorded.
+  const provided = Object.fromEntries(Object.entries(take).filter(([, value]) => value !== undefined));
   const hasTakeId = record.takeIds.includes(take.id);
   const hasTake = record.takes.some((existing) => existing.id === take.id);
   return {
     ...record,
     takeIds: hasTakeId ? record.takeIds : [...record.takeIds, take.id],
     takes: hasTake
-      ? record.takes.map((existing) => existing.id === take.id ? { ...existing, ...take } : existing)
+      ? record.takes.map((existing) => existing.id === take.id ? { ...existing, ...provided } : existing)
       : [...record.takes, take],
   };
 }

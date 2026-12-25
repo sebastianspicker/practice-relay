@@ -4,5 +4,7 @@ export const WORK_RECORD_PACKAGE_PROFILE_URI =
 
 /** Canonical RO-Crate 1.3 context / conformsTo URIs. */
 export const RO_CRATE_CONTEXT = "https://w3id.org/ro/crate/1.3/context";
+/** Prefix definition for the package terms, so every `workRecord:*` property is a valid IRI. */
+export const WORK_RECORD_TERMS = { workRecord: "urn:practice-relay:terms:work-record#" };
 export const RO_CRATE_CONFORMS_TO = "https://w3id.org/ro/crate/1.3";
 export const RO_CRATE_METADATA_PATH = "ro-crate-metadata.json";

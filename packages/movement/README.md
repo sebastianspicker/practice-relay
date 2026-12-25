@@ -14,6 +14,9 @@ publication.
 | `@practice-relay/movement/browser/parser` | Canonical document parser without corpus fixtures |
 | `@practice-relay/movement/browser/vocabulary` | Controlled symbol identifiers without schemas or corpus |
 | `@practice-relay/movement/browser/examples` | Packaged corpus and profile metadata |
+| `@practice-relay/movement/browser/authoring` | Motif editing, history, import, and export helpers |
+| `@practice-relay/movement/browser/phrase-editor` | Phrase editor for browser pages; needs `browser/phrase-editor.css` and the design tokens it names |
+| `@practice-relay/movement/browser/teaching-view` | Read-only Laban teaching view as escaped HTML |
 | `@practice-relay/movement/browser/transforms` | Shared Motif-to-Laban projection and loss warnings |
 | `@practice-relay/movement/schemas/*` | Canonical Draft 2020-12 JSON Schemas |
 | `@practice-relay/movement/fixtures/corpus/*` | Pedagogical corpus fixtures and index |

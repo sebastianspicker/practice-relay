@@ -74,6 +74,23 @@ export function createWorkspaceState(base, {
     }
   };
 
+  /** Forget one record the actor may no longer open, without ending the whole session. */
+  const forget = (id) => {
+    for (const [key, cached] of cache) if (cached.id === String(id)) cache.delete(key);
+    state.summaries = state.summaries.filter((summary) => String(summary.id) !== String(id));
+    if (state.selected?.id === String(id)) state.selected = null;
+    changed();
+  };
+  /** Read one record; a refusal drops only that record. */
+  const readRecord = async (lane, id, options) => {
+    try {
+      return await run(lane, `/work-records/${encodeURIComponent(id)}`, {}, options);
+    } catch (error) {
+      if (error.status === 403 && state.session) forget(id);
+      throw error;
+    }
+  };
+
   /** Adapt and retain a returned canonical record without reviving an old selection. */
   const accept = (record) => {
     if (!record || typeof record !== "object" || record.id == null) {
@@ -120,12 +137,8 @@ export function createWorkspaceState(base, {
     async list(query = "", append = false) {
       if (!state.session) throw new Error("Sign in to load records.");
       abort("detail");
-      state.query = query;
-      if (!append) {
-        state.summaries = [];
-        state.nextCursor = null;
-      }
-      const params = new URLSearchParams({ limit: "50", title: query });
+      if (!append) state.query = query;
+      const params = new URLSearchParams({ limit: "50", title: state.query });
       if (append && state.nextCursor) params.set("cursor", state.nextCursor);
       const payload = await run(
         "list",
@@ -147,12 +160,7 @@ export function createWorkspaceState(base, {
         state.selected = cache.get(key);
         return state.selected;
       }
-      const record = await run(
-        "detail",
-        `/work-records/${encodeURIComponent(summary.id)}`,
-        {},
-        { expireOnForbidden: true },
-      );
+      const record = await readRecord("detail", summary.id);
       if (selection !== selectionGeneration) throw superseded();
       const workspace = toWorkspaceRecord(record);
       cache.set(JSON.stringify([state.session.userId, workspace.id, workspace.revision]), workspace);
@@ -173,12 +181,7 @@ export function createWorkspaceState(base, {
       const selectedId = state.selected?.id;
       if (!selectedId) throw new Error("Select a record first.");
       const selection = selectionGeneration;
-      const record = await run(
-        `refresh:${++commandSequence}`,
-        `/work-records/${encodeURIComponent(selectedId)}`,
-        {},
-        { replace: false, expireOnForbidden: true },
-      );
+      const record = await readRecord(`refresh:${++commandSequence}`, selectedId, { replace: false });
       if (selection !== selectionGeneration || state.selected?.id !== selectedId) throw superseded();
       accept(record);
       return record;
@@ -187,7 +190,6 @@ export function createWorkspaceState(base, {
       clear();
       state.demo = true;
       state.summaries = records.map(toWorkspaceRecord);
-      state.selected = state.summaries[0] ?? null;
       changed();
     },
   };

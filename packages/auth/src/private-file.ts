@@ -9,7 +9,7 @@ import {
   type Stats,
 } from "node:fs";
 
-const privateFileError = "configured auth users file must be a private regular file";
+const privateFileError = "configured auth users file must be a private regular file (mode 0600, no links)";
 
 function assertPrivateRegularFile(stats: Stats): void {
   if (

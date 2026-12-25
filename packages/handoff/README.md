@@ -18,7 +18,10 @@ and external-format projections. It is downstream of
 
 - Package and projection entrypoints parse the canonical WorkRecord and apply the
   required fail-closed release decision.
-- Manifests and archives preserve identity, integrity hashes, and provenance.
+- Manifests and archives preserve identity, revision, and recorded integrity hashes
+  for takes and evidence. Media and evidence files are listed, not embedded, and
+  members, represented subjects, individual policies, comments, and versions are
+  left out of the package.
 - Projections are intentionally lossy. Every result returns stable `losses`
   entries with an explanation and `omittedFields`.
 - Import paths report unsupported or missing source material as warnings.

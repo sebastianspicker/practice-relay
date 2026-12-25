@@ -144,12 +144,18 @@ function checkImports(root, metadata, errors) {
       if (owner === "packages/movement" && (packageSpecifier === "@practice-relay/work-record" || metadata.packages.get(packageSpecifier) === "packages/work-record")) {
         errors.push(`${path}: movement must not import work-record`);
       }
+      if (owner === "packages/work-record" && importedOwner?.startsWith("packages/movement")) {
+        errors.push(`${path}: work-record must not import movement`);
+      }
     }
 
     for (const specifier of importSpecifiers(source).filter((item) => item.startsWith("."))) {
       const resolvedImport = resolve(dirname(join(root, path)), specifier);
       const normalized = relative(root, resolvedImport).replaceAll("\\", "/");
-      if (normalized.startsWith("../")) continue;
+      if (normalized.startsWith("../")) {
+        errors.push(`${path}: relative import ${specifier} leaves the repository`);
+        continue;
+      }
       if (!normalized.startsWith(`${owner}/`) && !OUT_OF_WORKSPACE_IMPORT_ALLOWLIST.get(path)?.has(normalized)) {
         errors.push(`${path}: relative import ${specifier} leaves workspace ${owner}`);
       }

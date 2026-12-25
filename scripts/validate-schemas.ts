@@ -32,7 +32,7 @@ const ajv = new (Ajv as unknown as new (opts: object) => {
   addSchema: (s: object) => void;
   getSchema: (id: string) => AjvValidate | undefined;
   errorsText: (errors?: unknown) => string;
-})({ allErrors: true, strict: false });
+})({ allErrors: true, strict: false, strictNumbers: true });
 const applyFormats =
   (addFormats as unknown as { default?: (instance: unknown) => void }).default ??
   (addFormats as unknown as (instance: unknown) => void);

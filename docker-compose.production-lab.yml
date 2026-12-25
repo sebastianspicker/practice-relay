@@ -16,10 +16,12 @@ services:
       - |
         for secret in /run/secrets/minio_root_user /run/secrets/minio_root_password; do
           test -s "$$secret"
-          if grep -qE 'REPLACE(_WITH)?|CHANGE_ME|change-me|practice-relay-lab-secret' "$$secret"; then
-            echo "refusing placeholder or default production-lab MinIO credential file" >&2
-            exit 1
-          fi
+          # Shell pattern, because the MinIO images do not guarantee grep.
+          case "$$(cat "$$secret")" in
+            *[Rr][Ee][Pp][Ll][Aa][Cc][Ee]*|*[Cc][Hh][Aa][Nn][Gg][Ee]?[Mm][Ee]*|practice-relay_minio_lab|practice-relay-lab-secret*)
+              echo "refusing placeholder or default production-lab MinIO credential file" >&2
+              exit 1 ;;
+          esac
         done
         exec minio server /data --console-address ":9001"
     environment:
@@ -55,10 +57,12 @@ services:
       - |
         for secret in /run/secrets/minio_root_user /run/secrets/minio_root_password; do
           test -s "$$secret"
-          if grep -qE 'REPLACE(_WITH)?|CHANGE_ME|change-me|practice-relay-lab-secret' "$$secret"; then
-            echo "refusing placeholder or default production-lab MinIO credential file" >&2
-            exit 1
-          fi
+          # Shell pattern, because the MinIO images do not guarantee grep.
+          case "$$(cat "$$secret")" in
+            *[Rr][Ee][Pp][Ll][Aa][Cc][Ee]*|*[Cc][Hh][Aa][Nn][Gg][Ee]?[Mm][Ee]*|practice-relay_minio_lab|practice-relay-lab-secret*)
+              echo "refusing placeholder or default production-lab MinIO credential file" >&2
+              exit 1 ;;
+          esac
         done
         USER="$$(tr -d '\r\n' </run/secrets/minio_root_user)"
         PASS="$$(tr -d '\r\n' </run/secrets/minio_root_password)"
@@ -88,6 +92,10 @@ services:
       PORT: "8787"
       # Bind the container interface; the published host port stays loopback-only.
       PRACTICE_RELAY_HOST: "0.0.0.0"
+      # Exact extra Host names and browser origins, for example for a proxy or the web workspace.
+      PRACTICE_RELAY_ALLOWED_HOSTS: ${PRACTICE_RELAY_ALLOWED_HOSTS:-}
+      PRACTICE_RELAY_ALLOWED_ORIGINS: ${PRACTICE_RELAY_ALLOWED_ORIGINS:-}
+      PRACTICE_RELAY_TRUSTED_PROXY: ${PRACTICE_RELAY_TRUSTED_PROXY:-}
       # Tenant-prefixed JSON durable store (zero-native; not Postgres)
       PRACTICE_RELAY_STORE: json
       PRACTICE_RELAY_DATA: /var/lib/practice-relay/data
@@ -104,7 +112,6 @@ services:
       PRACTICE_RELAY_S3_SECRET_KEY_FILE: /run/secrets/minio_root_password
       # File secret mount pattern (see deploy/secrets/README.md)
       SECRET_BACKEND: file
-      SECRET_FILE_DIR: /run/secrets/practice-relay
       PRACTICE_RELAY_AUTH_SECRET_FILE: /run/secrets/practice-relay_auth
       PRACTICE_RELAY_AUTH_USERS_FILE: /run/secrets/practice-relay_users
       PRACTICE_RELAY_LTI_SECRET_FILE: /run/secrets/practice-relay_lti

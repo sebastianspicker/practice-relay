@@ -3,7 +3,7 @@
  *
  * Storage is injected so Node tests can use a Map-backed mock.
  */
-import { emitMotif, loadMotif } from "./motif.mjs";
+import { emitMotif, loadMotif } from "@practice-relay/movement/browser/authoring";
 
 /** Default localStorage key for the Motif document session. */
 export const SESSION_KEY = "mvei.workbench.motif.session.v1";

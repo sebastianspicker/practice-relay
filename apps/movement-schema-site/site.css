@@ -1,0 +1,27 @@
+/** MvEI schema site layout: a plain reference with tables that scroll on their own. */
+@import "/packages/design/tokens.css";
+@import "/packages/design/base.css";
+
+:root { --page: max(var(--gutter), calc((100vw - 1040px) / 2)); }
+html { scroll-padding-top: 24px; }
+.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s6); min-height: 64px; padding: var(--s3) var(--page); border-bottom: 1px solid var(--line); }
+.site-header nav { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
+.site-header nav a { display: inline-flex; align-items: center; min-height: 32px; color: var(--ink-2); font-size: 14px; }
+main { padding: var(--s7) var(--page); }
+main:focus { outline: none; }
+h1 { font-size: clamp(30px, 5vw, 44px); }
+.lede { margin: var(--s3) 0 var(--s2); font-size: var(--t-lg); }
+section { margin-top: var(--s8); }
+section > p { max-width: 68ch; margin: var(--s4) 0; }
+h3 { margin-top: var(--s6); font-size: var(--t-lg); }
+.table-scroll { margin: var(--s4) 0; overflow-x: auto; }
+table { width: 100%; min-width: 720px; border-collapse: collapse; }
+th, td { padding: var(--s3) var(--s4) var(--s3) 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { border-bottom: 2px solid var(--ink); font-size: var(--t-sm); font-weight: 600; }
+tbody th { font-weight: 400; white-space: nowrap; }
+td:last-child { white-space: nowrap; }
+.terms { display: grid; gap: var(--s4); margin-top: var(--s4); }
+.terms > div { display: grid; grid-template-columns: 220px minmax(0, 68ch); gap: var(--s1) var(--s5); }
+.terms dt { font-weight: 650; }
+.site-footer { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); padding: var(--s5) var(--page) var(--s7); border-top: 1px solid var(--line); font-size: 14px; }
+@media (max-width: 640px) { .terms > div { grid-template-columns: minmax(0, 1fr); } section { margin-top: var(--s7); } main { padding-top: var(--s6); } }

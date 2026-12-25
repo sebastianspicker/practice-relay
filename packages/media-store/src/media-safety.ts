@@ -363,25 +363,6 @@ export function readStorageFile(root: string, realRoot: string, storageKey: stri
   }
 }
 
-/** Validate a contained regular object without reading its bytes. */
-export function validateStorageFile(root: string, realRoot: string, storageKey: string): boolean {
-  const filePath = resolveStoragePath(root, realRoot, storageKey);
-  let expected: FileIdentity;
-  try {
-    expected = lstatPrivateRegularFile(filePath);
-  } catch (error) {
-    if (isMissing(error)) return false;
-    throw error;
-  }
-  const descriptor = openReadOnlyNoFollow(filePath);
-  return closeAfter(descriptor, () => {
-    const opened = assertRegularFile(fstatSync(descriptor));
-    if (!sameIdentity(expected, opened)) throw new Error(REPLACED_FILE_ERROR);
-    assertCurrentPathIdentity(filePath, opened);
-    return true;
-  });
-}
-
 /** Atomically replace a contained leaf without opening an existing target for writing. */
 export function writeStorageFile(
   root: string,

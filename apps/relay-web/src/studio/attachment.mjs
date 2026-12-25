@@ -1,5 +1,6 @@
 /** Explicit subject selection and resumable attachment of immutable movement evidence. */
 import { attachMovement } from "../data/studio-operations.mjs";
+import { plainError } from "../ui/sentences.mjs";
 
 /** Bind the attachment dialog without granting permissions on behalf of participants. */
 export function bindAttachment({ controller, getEditor, isValid, status, onComplete }) {
@@ -16,6 +17,7 @@ export function bindAttachment({ controller, getEditor, isValid, status, onCompl
     form.elements.filename.value = `${getEditor().getDocument().id ?? "movement"}.motif.json`;
     const choices = record.subjects.map(subject => {
       const label = document.createElement("label");
+      label.className = "choice";
       const input = document.createElement("input");
       input.type = "checkbox"; input.name = "subject"; input.value = subject.id;
       label.append(input, document.createTextNode(subject.label ?? subject.name ?? subject.id));
@@ -23,7 +25,7 @@ export function bindAttachment({ controller, getEditor, isValid, status, onCompl
     });
     document.getElementById("attach-subjects").replaceChildren(...choices);
     form.querySelector('[type="submit"]').disabled = !choices.length;
-    if (!choices.length) errorBox.textContent = "This record has no represented subjects. Add them through the existing record API before attaching evidence.";
+    if (!choices.length) errorBox.textContent = "This record lists no people or subjects. Add them outside this app first.";
     dialog.showModal();
   };
   form.addEventListener("submit", async event => {
@@ -31,26 +33,27 @@ export function bindAttachment({ controller, getEditor, isValid, status, onCompl
     if (busy || !isValid() || selectedId !== controller.state.selected?.id) return;
     const data = new FormData(form);
     const subjectIds = data.getAll("subject");
-    if (!subjectIds.length) { errorBox.textContent = "Select at least one represented subject."; return; }
+    if (!subjectIds.length) { errorBox.textContent = "Select at least one person or subject."; return; }
     const recordId = selectedId;
     const document = getEditor().getDocument();
     busy = true; errorBox.textContent = "";
     form.querySelector('[type="submit"]').disabled = true;
-    status("Saving movement reference and evidence…");
+    status("Saving the phrase…");
     try {
       if (controller.state.demo) {
         const record = controller.state.selected;
-        record.artifacts.push({ id: `simulated-${crypto.randomUUID()}`, name: String(data.get("filename")), mediaType: "application/json", representedSubjectIds: subjectIds, contentUrl: "https://example.invalid/simulated-movement", simulation: true });
-        record.includedIds = record.artifacts.map(item => item.id);
+        record.artifacts.push({ id: `demo-${crypto.randomUUID()}`, name: String(data.get("filename")), mediaType: "application/json", representedSubjectIds: subjectIds, contentUrl: "https://example.invalid/simulated-movement", simulation: true });
       } else await attachMovement(controller, { document, subjectIds, filename: String(data.get("filename")) });
       if (controller.state.selected?.id !== recordId) return;
+      const watching = dialog.open;
       dialog.close();
-      onComplete(document);
-      status(controller.state.demo ? "Simulated attachment. Local demo only; nothing uploaded." : "Movement reference and evidence saved. Review the export purpose and permissions.", "success");
+      onComplete(document, watching);
+      status(controller.state.demo ? "Phrase added in this demo. Nothing was uploaded." : "Phrase added to the evidence.", "success");
     } catch (error) {
       if (controller.state.selected?.id === recordId && error.name !== "AbortError") {
-        errorBox.textContent = `${error.message}${error.pending ? ` Stopped at ${error.pending.stage}. Retry this unchanged document to resume.` : ""}`;
-        status("Movement attachment has not completed.", "error");
+        const partly = !error.conflict && ["artifact", "track"].includes(error.pending?.stage);
+        errorBox.textContent = `${plainError(error)}${partly ? " The phrase was only partly saved. Press “Add phrase to evidence” again without editing it." : ""}`;
+        status("The phrase was not added.", "error");
       }
     } finally { busy = false; form.querySelector('[type="submit"]').disabled = false; }
   });

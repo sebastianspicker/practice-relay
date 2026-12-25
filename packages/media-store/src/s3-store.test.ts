@@ -58,3 +58,15 @@ test("S3 immutable conflicts and already-aborted transfers fail closed", async (
   } });
   await assert.rejects(aborted.getStream("record/take.bin", { signal: controller.signal }));
 });
+
+test("S3 health check signs a HEAD on the bucket and fails on a rejected request", async () => {
+  const calls: Array<[string, string | undefined]> = [];
+  const store = (status: number) => createS3CompatibleObjectStore({ ...base, fetchImpl: async (url, init) => {
+    calls.push([String(url), init?.method]);
+    assert.match(new Headers(init?.headers).get("authorization") ?? "", /^AWS4-HMAC-SHA256 /);
+    return new Response(null, { status });
+  } });
+  await store(200).checkHealth!();
+  assert.deepEqual(calls, [["https://objects.example.test/practice-relay", "HEAD"]]);
+  await assert.rejects(store(403).checkHealth!(), /HTTP 403/);
+});

@@ -276,6 +276,10 @@ async function handleSubmit(
     sendProblem(ctx.res, 400, "Bad Request", "name required");
     return "handled";
   }
+  if (access.record.versions.some((version) => version.name === body.name)) {
+    sendProblem(ctx.res, 409, "Conflict", `version already submitted: ${body.name}`);
+    return "handled";
+  }
   const next = await attemptRequestOperation(ctx.res, () => executeRecordCommand(ctx, recordId, { type: "submit-version", name: body.name, createdAt: new Date().toISOString() },
   ));
   if (next.ok) {

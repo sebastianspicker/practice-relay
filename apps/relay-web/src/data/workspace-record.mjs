@@ -1,7 +1,6 @@
 /**
  * Pure adapters from WorkRecord payloads to Practice Relay workspace display fields.
- * Why residual: the browser surface must normalise snapshots, policies, and tracks
- * without coupling render code to collection-item shape drift.
+ * Why: views read one stable shape and never depend on how the API nests its collections.
  */
 
 /** Coerce a value to an array; non-arrays become an empty list. */
@@ -14,21 +13,12 @@ export function label(item, fallback) {
   return String(item?.label ?? item?.name ?? item?.title ?? item?.id ?? fallback);
 }
 
-/** Latest element of an append-only list, or the provided fallback when empty. */
-function latest(items, fallback) {
-  return strings(items).at(-1) ?? fallback;
-}
-
 /** Adapt a canonical WorkRecord into the display fields the browser workspace needs. */
 export function toWorkspaceRecord(record) {
   const artifacts = strings(record.artifacts);
   const snapshots = strings(record.snapshots);
   const versions = strings(record.versions);
   const policies = strings(record.usePolicies);
-  const snapshot = latest(snapshots, null);
-  const includedIds = snapshot?.artifactIds?.length
-    ? snapshot.artifactIds.map(String)
-    : artifacts.map((artifact) => String(artifact.id));
   return {
     raw: record,
     id: String(record.id ?? "local-record"),
@@ -45,12 +35,8 @@ export function toWorkspaceRecord(record) {
     versions,
     comments: strings(record.comments),
     provenance: record.provenance ?? {},
-    snapshotLabel: snapshot ? `Snapshot ${snapshot.id.replace(/^snapshot-/, "").replace(/-/g, " ")}` : "No snapshot",
-    submitted: snapshot?.createdAt ?? latest(versions, null)?.createdAt ?? record.provenance?.createdAt,
-    handoff: snapshot?.reason ?? "Local review",
     preferred: record.preferredTakeId ? String(record.preferredTakeId) : "Not selected",
     motion: strings(record.tracks).findLast((track) => track.type === "movement_notation")
       ?? strings(record.tracks).find((track) => track.type === "movement_annotation"),
-    includedIds,
   };
 }

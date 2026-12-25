@@ -11,7 +11,6 @@ export {
   validateWorkRecordPackageManifest,
 } from "./integrity/index.ts";
 export {
-  describeExport,
   exportRecord,
   importEafToRecordParts,
   importOtioToRecordParts,
@@ -26,7 +25,6 @@ export type {
   ExportLoss,
   ExportLossCode,
   ExportOmittedField,
-  ExportRequest,
   ExportResult,
 } from "./projections/index.ts";
 export type {

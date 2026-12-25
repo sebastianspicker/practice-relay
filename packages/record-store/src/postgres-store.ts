@@ -77,7 +77,8 @@ export function createPostgresRecordStore(options: PostgresRecordStoreOptions): 
   const database = options.database;
   const tenant = resolveTenantId(options.tenantId);
   let migrationCheck: Promise<void> | undefined;
-  const ready = (): Promise<void> => migrationCheck ??= requireRecordStoreMigrations(database);
+  const ready = (): Promise<void> => migrationCheck ??= requireRecordStoreMigrations(database)
+    .catch((error: unknown) => { migrationCheck = undefined; throw error; });
 
   const store: RecordStoreAdapter = {
     rootDir: `postgres:${tenant}`,

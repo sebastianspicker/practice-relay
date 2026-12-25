@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const movementRoot = resolve(appRoot, "../../packages/movement");
+const designRoot = resolve(appRoot, "../../packages/design");
 const repositoryRoot = resolve(appRoot, "../..");
 const SCREENSHOT_DIRECTORY = join(repositoryRoot, "docs", "images");
 
@@ -35,6 +36,9 @@ export async function buildStaticWorkspace(output = join(appRoot, "dist")) {
   await rm(join(destination, "dev.mjs"), { force: true });
   for (const subtree of ["browser", "schemas", "vocabulary", "fixtures/corpus"]) {
     await cp(join(movementRoot, subtree), join(destination, "packages/movement", subtree), { recursive: true });
+  }
+  for (const entry of ["tokens.css", "base.css", "fonts", "marks"]) {
+    await cp(join(designRoot, entry), join(destination, "packages/design", entry), { recursive: true });
   }
   await stageScreenshotTour(destination);
   return destination;

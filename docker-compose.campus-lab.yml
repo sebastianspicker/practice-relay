@@ -1,12 +1,12 @@
 # Campus lab day stack - local mock only.
 # MOCK LMS (not Canvas). Does NOT include a real Canvas or Moodle container.
 #
-# Before first use, copy deploy/secrets/example/* to deploy/secrets/local/ and
-# replace every placeholder. The compose file intentionally has no credential
+# Before first use, copy deploy/secrets/example/* to deploy/secrets/local/, run
+# chmod 600 deploy/secrets/local/* and replace every placeholder. The compose file intentionally has no credential
 # defaults: missing, blank, or placeholder secret files stop the relevant
 # service before it accepts traffic.
 #
-# Usage (from monorepo root; containers own their Linux dependency volume):
+# Usage (from monorepo root; sources are mounted read-only):
 #   docker compose -f docker-compose.campus-lab.yml up
 #   docker compose -f docker-compose.campus-lab.yml --profile minio up
 #
@@ -26,17 +26,24 @@ services:
     image: node:24-bookworm-slim
     working_dir: /workspace
     volumes:
-      - .:/workspace
-      - practice-relay-node-modules:/workspace/node_modules
+      # Read-only sources; dependencies and build output stay inside the container.
+      - ./package.json:/src/package.json:ro
+      - ./pnpm-lock.yaml:/src/pnpm-lock.yaml:ro
+      - ./pnpm-workspace.yaml:/src/pnpm-workspace.yaml:ro
+      - ./tsconfig.base.json:/src/tsconfig.base.json:ro
+      - ./apps:/src/apps:ro
+      - ./packages:/src/packages:ro
+      - practice-relay-pnpm-store:/pnpm-store
       - practice-relay-data:/data/practice-relay
       - practice-relay-media:/data/media
-      - practice-relay-lti-keys:/data/lti-keys
     environment:
       PORT: "8787"
+      npm_config_store_dir: /pnpm-store
       # Bind the container interface; the published host port stays loopback-only.
       PRACTICE_RELAY_HOST: "0.0.0.0"
       # Permit the Compose DNS name used by the server-side mock LMS client.
       PRACTICE_RELAY_ALLOWED_HOSTS: practice-relay-api:8787
+      PRACTICE_RELAY_ALLOWED_ORIGINS: ${PRACTICE_RELAY_ALLOWED_ORIGINS:-}
       PRACTICE_RELAY_DATA: /data/practice-relay
       PRACTICE_RELAY_MEDIA: /data/media
       PRACTICE_RELAY_OBJECT_STORE: ${PRACTICE_RELAY_OBJECT_STORE:-fs}
@@ -47,8 +54,6 @@ services:
       PRACTICE_RELAY_AUTH_USERS_FILE: /run/secrets/practice-relay_users
       PRACTICE_RELAY_REQUIRE_SECRETS: "1"
       PRACTICE_RELAY_REQUIRE_CONFIGURED_AUTH_USERS: "1"
-      PRACTICE_RELAY_LTI_KEYS_DIR: /data/lti-keys
-      PRACTICE_RELAY_LTI_GENERATE_RSA: ${PRACTICE_RELAY_LTI_GENERATE_RSA:-1}
       PRACTICE_RELAY_LTI_PLATFORM_AUTH_URL: http://mock-lms:8790/platform/auth
       PRACTICE_RELAY_LTI_PLATFORM_ISS: https://practice-relay.local/mock-platform
       PRACTICE_RELAY_LTI_CLIENT_ID: practice-relay-tool
@@ -81,20 +86,26 @@ services:
         if [ "$$PRACTICE_RELAY_OBJECT_STORE" = s3 ]; then
           for secret in /run/secrets/minio_root_user /run/secrets/minio_root_password; do
             test -s "$$secret"
-            if grep -qE 'REPLACE(_WITH)?|CHANGE_ME|change-me|practice-relay-lab-secret' "$$secret"; then
-              echo "refusing placeholder or default MinIO credential file" >&2
-              exit 1
-            fi
+            # Shell pattern, because the MinIO images do not guarantee grep.
+            case "$$(cat "$$secret")" in
+              *[Rr][Ee][Pp][Ll][Aa][Cc][Ee]*|*[Cc][Hh][Aa][Nn][Gg][Ee]?[Mm][Ee]*|practice-relay_minio_lab|practice-relay-lab-secret*)
+                echo "refusing placeholder or default MinIO credential file" >&2
+                exit 1 ;;
+            esac
           done
           export PRACTICE_RELAY_S3_ACCESS_KEY="$$(tr -d '\r\n' </run/secrets/minio_root_user)"
           export PRACTICE_RELAY_S3_SECRET_KEY="$$(tr -d '\r\n' </run/secrets/minio_root_password)"
         fi
+        tar -C /src -cf - --exclude=node_modules --exclude=dist --anchored --no-wildcards-match-slash --exclude='./apps/*/data' --exclude='./packages/*/data' . | tar -xf -
         corepack enable
-        if [ ! -f node_modules/.modules.yaml ]; then
-          pnpm install --frozen-lockfile
-        fi
+        pnpm install --frozen-lockfile --filter @practice-relay/relay-api...
         pnpm --filter @practice-relay/relay-api run build
         pnpm --filter @practice-relay/relay-api start
+    depends_on:
+      # Only started with the minio profile; the API checks the bucket at startup.
+      minio-init:
+        condition: service_completed_successfully
+        required: false
     ports:
       - "127.0.0.1:8787:8787"
     healthcheck:
@@ -114,10 +125,17 @@ services:
     image: node:24-bookworm-slim
     working_dir: /workspace
     volumes:
-      - .:/workspace
-      - practice-relay-node-modules:/workspace/node_modules
+      # Read-only sources; dependencies and build output stay inside the container.
+      - ./package.json:/src/package.json:ro
+      - ./pnpm-lock.yaml:/src/pnpm-lock.yaml:ro
+      - ./pnpm-workspace.yaml:/src/pnpm-workspace.yaml:ro
+      - ./tsconfig.base.json:/src/tsconfig.base.json:ro
+      - ./apps:/src/apps:ro
+      - ./packages:/src/packages:ro
+      - practice-relay-pnpm-store:/pnpm-store
     environment:
       MOCK_PLATFORM_PORT: "8790"
+      npm_config_store_dir: /pnpm-store
       # Bind the container interface; the published host port remains loopback-only.
       MOCK_PLATFORM_HOST: "0.0.0.0"
       MOCK_PLATFORM_ALLOW_NON_LOOPBACK: "1"
@@ -137,10 +155,9 @@ services:
           exit 1
         fi
         export PRACTICE_RELAY_LTI_SECRET="$$(tr -d '\r\n' </run/secrets/practice-relay_lti)"
+        tar -C /src -cf - --exclude=node_modules --exclude=dist --anchored --no-wildcards-match-slash --exclude='./apps/*/data' --exclude='./packages/*/data' . | tar -xf -
         corepack enable
-        if [ ! -f node_modules/.modules.yaml ]; then
-          pnpm install --frozen-lockfile
-        fi
+        pnpm install --frozen-lockfile --filter @practice-relay/lti-simulator...
         pnpm --filter @practice-relay/lti-simulator start
     ports:
       - "127.0.0.1:8790:8790"
@@ -169,10 +186,12 @@ services:
       - |
         for secret in /run/secrets/minio_root_user /run/secrets/minio_root_password; do
           test -s "$$secret"
-          if grep -qE 'REPLACE(_WITH)?|CHANGE_ME|change-me|practice-relay-lab-secret' "$$secret"; then
-            echo "refusing placeholder or default MinIO credential file" >&2
-            exit 1
-          fi
+          # Shell pattern, because the MinIO images do not guarantee grep.
+          case "$$(cat "$$secret")" in
+            *[Rr][Ee][Pp][Ll][Aa][Cc][Ee]*|*[Cc][Hh][Aa][Nn][Gg][Ee]?[Mm][Ee]*|practice-relay_minio_lab|practice-relay-lab-secret*)
+              echo "refusing placeholder or default MinIO credential file" >&2
+              exit 1 ;;
+          esac
         done
         exec minio server /data --console-address ":9001"
     environment:
@@ -219,10 +238,9 @@ services:
       MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
 
 volumes:
-  practice-relay-node-modules:
+  practice-relay-pnpm-store:
   practice-relay-data:
   practice-relay-media:
-  practice-relay-lti-keys:
   minio-data:
 
 secrets:

@@ -1,7 +1,6 @@
 /**
- * Synthetic Practice Relay WorkRecord fixtures for local demo fallback.
- * Why residual: the alpha surface must stay usable when the record service is unreachable,
- * without implying live institutional data or remote write-back.
+ * Invented records for the demo.
+ * Why: the demo needs ready, blocked, and refused examples without contacting a service.
  */
 
 /** Explicit local demo WorkRecord array shown only when the API is unavailable. */
@@ -11,12 +10,12 @@ export const fallbackRecords = [{
   profile: "Performing arts",
   revision: 5,
   artifacts: [
-    { id: "video", name: "Performance video", mediaType: "video/mp4", detail: "MP4 · 1080p · 02:34", preferredTake: "Studio run 2" },
-    { id: "audio", name: "Reference audio", mediaType: "audio/wav", detail: "WAV · 48 kHz · 02:34", preferredTake: "Studio run 2" },
-    { id: "score", name: "MusicXML score", mediaType: "application/vnd.recordare.musicxml+xml", detail: "MusicXML · 8 pages" },
-    { id: "reflection", name: "Student reflection", mediaType: "text/markdown", detail: "Markdown · 1.2 KB" },
-    { id: "movement", name: "Movement annotation", mediaType: "application/json", detail: "JSON · 256 KB", preferredTake: "Studio run 2" },
-    { id: "cues", name: "Media cues", mediaType: "application/json", detail: "JSON · 6 cues" },
+    { id: "video", name: "Performance video", mediaType: "video/mp4", detail: "MP4 · 1080p · 02:34", preferredTake: "Studio run 2", representedSubjectIds: ["synthetic-performer-a"] },
+    { id: "audio", name: "Reference audio", mediaType: "audio/wav", detail: "WAV · 48 kHz · 02:34", preferredTake: "Studio run 2", representedSubjectIds: ["synthetic-performer-a"] },
+    { id: "score", name: "MusicXML score", mediaType: "application/vnd.recordare.musicxml+xml", detail: "MusicXML · 8 pages", representedSubjectIds: ["synthetic-performer-a"] },
+    { id: "reflection", name: "Student reflection", mediaType: "text/markdown", detail: "Markdown · 1.2 KB", representedSubjectIds: ["synthetic-performer-a"] },
+    { id: "movement", name: "Movement annotation", mediaType: "application/json", detail: "JSON · 256 KB", preferredTake: "Studio run 2", representedSubjectIds: ["synthetic-performer-a"] },
+    { id: "cues", name: "Media cues", mediaType: "application/json", detail: "JSON · 6 cues", representedSubjectIds: ["synthetic-performer-a"] },
   ],
   tracks: [{ id: "movement", type: "movement_annotation", ref: "crossing-motif.json" }],
   members: [{ userId: "synthetic-performer-a", label: "Synthetic performer A", role: "student" }, { userId: "synthetic-faculty-review", label: "Synthetic faculty review", role: "faculty" }],
@@ -37,10 +36,10 @@ export const fallbackRecords = [{
   profile: "Field study",
   revision: 2,
   artifacts: [
-    { id: "field-log", name: "Observation log", mediaType: "text/markdown", detail: "Markdown · synthetic transect notes" },
-    { id: "site-stills", name: "Site still sequence", mediaType: "image/jpeg", detail: "JPEG · 12 synthetic reference frames" },
-    { id: "sensor-table", name: "Sensor reading table", mediaType: "text/csv", detail: "CSV · synthetic sample readings" },
-    { id: "method-note", name: "Method note", mediaType: "application/pdf", detail: "PDF · 2 pages" },
+    { id: "field-log", name: "Observation log", mediaType: "text/markdown", detail: "Markdown · synthetic transect notes", representedSubjectIds: ["synthetic-site-observation"] },
+    { id: "site-stills", name: "Site still sequence", mediaType: "image/jpeg", detail: "JPEG · 12 synthetic reference frames", representedSubjectIds: ["synthetic-site-observation"] },
+    { id: "sensor-table", name: "Sensor reading table", mediaType: "text/csv", detail: "CSV · synthetic sample readings", representedSubjectIds: ["synthetic-site-observation"] },
+    { id: "method-note", name: "Method note", mediaType: "application/pdf", detail: "PDF · 2 pages", representedSubjectIds: ["synthetic-site-observation"] },
   ],
   tracks: [{ id: "transect", type: "analysis", ref: "synthetic-marsh-transect.json" }],
   members: [{ userId: "synthetic-field-learner", label: "Synthetic field learner", role: "student" }, { userId: "synthetic-field-review", label: "Synthetic field reviewer", role: "faculty" }],
@@ -59,10 +58,10 @@ export const fallbackRecords = [{
   profile: "Design studio",
   revision: 3,
   artifacts: [
-    { id: "brief", name: "Design brief", mediaType: "application/pdf", detail: "PDF · 3 pages" },
-    { id: "prototype", name: "Prototype walkthrough", mediaType: "video/mp4", detail: "MP4 · synthetic interface walkthrough" },
-    { id: "board", name: "Critique board", mediaType: "image/png", detail: "PNG · synthetic design board" },
-    { id: "rationale", name: "Design rationale", mediaType: "text/markdown", detail: "Markdown · 1.8 KB" },
+    { id: "brief", name: "Design brief", mediaType: "application/pdf", detail: "PDF · 3 pages", representedSubjectIds: ["synthetic-design-work"] },
+    { id: "prototype", name: "Prototype walkthrough", mediaType: "video/mp4", detail: "MP4 · synthetic interface walkthrough", representedSubjectIds: ["synthetic-design-work"] },
+    { id: "board", name: "Critique board", mediaType: "image/png", detail: "PNG · synthetic design board", representedSubjectIds: ["synthetic-design-work"] },
+    { id: "rationale", name: "Design rationale", mediaType: "text/markdown", detail: "Markdown · 1.8 KB", representedSubjectIds: ["synthetic-design-work"] },
   ],
   tracks: [{ id: "prototype-flow", type: "analysis", ref: "synthetic-wayfinding-flow.json" }],
   members: [{ userId: "synthetic-designer", label: "Synthetic designer", role: "student" }, { userId: "synthetic-critic", label: "Synthetic critique facilitator", role: "faculty" }],
@@ -82,10 +81,10 @@ export const fallbackRecords = [{
   profile: "Performing arts",
   revision: 4,
   artifacts: [
-    { id: "cue-video", name: "Cue study video", mediaType: "video/mp4", detail: "MP4 · synthetic rehearsal excerpt" },
-    { id: "cue-score", name: "Cue score", mediaType: "application/pdf", detail: "PDF · 6 pages" },
-    { id: "cue-list", name: "Cue list", mediaType: "application/json", detail: "JSON · 9 synthetic cues" },
-    { id: "reflection", name: "Ensemble reflection", mediaType: "text/markdown", detail: "Markdown · 980 B" },
+    { id: "cue-video", name: "Cue study video", mediaType: "video/mp4", detail: "MP4 · synthetic rehearsal excerpt", representedSubjectIds: ["synthetic-ensemble-performance"] },
+    { id: "cue-score", name: "Cue score", mediaType: "application/pdf", detail: "PDF · 6 pages", representedSubjectIds: ["synthetic-ensemble-performance"] },
+    { id: "cue-list", name: "Cue list", mediaType: "application/json", detail: "JSON · 9 synthetic cues", representedSubjectIds: ["synthetic-ensemble-performance"] },
+    { id: "reflection", name: "Ensemble reflection", mediaType: "text/markdown", detail: "Markdown · 980 B", representedSubjectIds: ["synthetic-ensemble-performance"] },
   ],
   tracks: [{ id: "cue-motion", type: "movement_annotation", ref: "synthetic-ensemble-cues.json" }],
   members: [{ userId: "synthetic-ensemble-member", label: "Synthetic ensemble member", role: "student" }, { userId: "synthetic-director", label: "Synthetic rehearsal director", role: "faculty" }],

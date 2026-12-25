@@ -32,6 +32,7 @@ export interface RuntimeState {
   /** Complete exactly one lease; failures count against account and source windows. */
   /** null releases a completed lease without charging infrastructure rejection as a login failure. */
   finishLogin(attemptId: string, success: boolean | null): Promise<void>;
+  /** Reject with ERR_LTI_CAPACITY when every slot holds an unexpired launch. */
   registerLtiLaunch(
     state: string,
     launch: Omit<PendingLtiLaunch, "expiresAt">,

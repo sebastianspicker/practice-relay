@@ -1,7 +1,7 @@
 /** Runtime-state admission and single-use behavior contracts. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canonicalAccount, createMemoryRuntimeState } from "./index.ts";
+import { canonicalAccount, createMemoryRuntimeState, isLtiCapacityError } from "./index.ts";
 
 test("login admission combines canonical account, source, failure, and in-flight bounds", async () => {
   const state = createMemoryRuntimeState();
@@ -49,9 +49,10 @@ test("LTI launch state expires, is bounded, and is consumed once", async () => {
   };
   await state.registerLtiLaunch("oldest", launch, { now: 1_000, ttlMs: 100, maxPending: 2 });
   await state.registerLtiLaunch("middle", launch, { now: 1_001, ttlMs: 100, maxPending: 2 });
-  await state.registerLtiLaunch("newest", launch, { now: 1_002, ttlMs: 100, maxPending: 2 });
-  assert.equal(await state.consumeLtiLaunch("oldest", 1_003), undefined);
-  assert.ok(await state.consumeLtiLaunch("middle", 1_003));
-  assert.equal(await state.consumeLtiLaunch("middle", 1_003), undefined);
-  assert.equal(await state.consumeLtiLaunch("newest", 1_102), undefined);
+  await assert.rejects(state.registerLtiLaunch("newest", launch, { now: 1_002, ttlMs: 100, maxPending: 2 }), isLtiCapacityError);
+  const consumed = await Promise.all([state.consumeLtiLaunch("oldest", 1_003), state.consumeLtiLaunch("oldest", 1_003)]);
+  assert.equal(consumed.filter(Boolean).length, 1, "a flood cannot evict a launch, and it is consumed once");
+  assert.equal(await state.consumeLtiLaunch("middle", 1_101), undefined, "expired at the exact boundary");
+  await state.registerLtiLaunch("later", launch, { now: 1_200, ttlMs: 100, maxPending: 2 });
+  assert.ok(await state.consumeLtiLaunch("later", 1_201));
 });

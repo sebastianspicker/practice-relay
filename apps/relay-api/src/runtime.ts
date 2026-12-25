@@ -24,6 +24,7 @@ import {
 } from "./api-ingress.ts";
 import {
   readApiRuntimeConfig,
+  readLtiConfig,
   type ApiReadinessPolicy,
   type ApiRuntimeConfig,
 } from "./runtime-config.ts";
@@ -38,7 +39,6 @@ export type ApiRuntime = {
   auth: ReturnType<typeof createAuthService>;
   database?: Database;
   coordination: RuntimeState;
-  activeMediaUploads: number;
   opsSecrets: ReturnType<typeof resolveOpsSecrets>;
   labRsaKeys: ReturnType<typeof resolveLabRsaKeys>;
   objectStoreMode: string;
@@ -91,6 +91,7 @@ export function createApiRuntime(
 ): ApiRuntime {
   const opsSecrets = resolveOverride(overrides.opsSecrets, resolveOpsSecrets);
   const config = readApiRuntimeConfig(process.env);
+  readLtiConfig(config.env);
   const database = overrides.database ?? (overrides.recordStore ? undefined : createConfiguredDatabase(config));
   const recordStore = overrides.recordStore ?? createConfiguredRecordStore(config, database);
   assertMultiProcessRuntime(config, { recordStore, database, opsSecrets });
@@ -108,7 +109,6 @@ export function createApiRuntime(
     coordination: overrides.coordination ?? (database
       ? createPostgresRuntimeState({ database, tenantId: recordStore.tenantId })
       : createMemoryRuntimeState()),
-    activeMediaUploads: resolveOverride(overrides.activeMediaUploads, () => 0),
     ingress: resolveOverride(overrides.ingress, () => resolveApiIngressPolicy(config.env)),
     readinessPolicy: resolveOverride(overrides.readinessPolicy, () => config.readiness),
     opsSecrets,

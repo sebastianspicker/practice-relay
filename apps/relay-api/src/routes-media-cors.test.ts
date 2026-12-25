@@ -1,7 +1,7 @@
 /** Real-stream regression coverage for media download ingress and CORS metadata. */
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import { createMemoryMediaStore } from "@practice-relay/media-store";
@@ -289,6 +289,40 @@ test("media download deadline releases a stalled staged transfer", async () => {
   } finally {
     server.close();
     await once(server, "close");
+    await media.close();
+  }
+});
+
+test("a client that disconnects during upload is metered as 499, not as a server error", async () => {
+  const media = createMemoryMediaStore();
+  await media.initialize();
+  const runtime = createApiRuntime({ recordStore: createMemoryRecordStore(), mediaStore: media });
+  const session = await runtime.auth.login("teacher-1", "teach");
+  assert.ok(session);
+  const admin = await runtime.auth.login("ops-1", "ops");
+  assert.ok(admin);
+  const headers = { authorization: `Bearer ${session.token}` };
+  const server = createServer((req, res) => { void handleRequestWithRuntime(runtime, req, res); });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const created = await fetch(`${base}/work-records`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ id: "gone", title: "Gone" }) });
+    assert.ok(created.ok);
+    const upload = httpRequest(`${base}/work-records/gone/takes/t1/media`, { method: "POST", headers: { ...headers, "content-type": "video/mp4", "content-length": "1000" } });
+    upload.on("error", () => undefined);
+    upload.write("partial");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    upload.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const lines = (await (await fetch(`${base}/metrics`, { headers: { authorization: `Bearer ${admin.token}` } })).text()).split("\n").filter((line) => line.includes("/work-records/:id/*") && line.includes("POST"));
+    assert.ok(lines.some((line) => line.includes("status=\"499\"")), `metered: ${lines.join(" ")}`);
+    assert.ok(!lines.some((line) => line.includes('status="5')), lines.join("\n"));
+  } finally {
+    server.close();
+    server.closeAllConnections();
     await media.close();
   }
 });

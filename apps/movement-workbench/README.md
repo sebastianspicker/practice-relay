@@ -1,7 +1,7 @@
 # MvEI Workbench
 
 `@practice-relay/movement-workbench` is the local browser authoring surface for
-MvEI Motif and pedagogical Laban-subset documents. It consumes the canonical
+MvEI Motif phrases. It consumes the canonical
 schemas, vocabulary, corpus, and glyph contracts from
 `@practice-relay/movement`.
 
@@ -25,14 +25,14 @@ Labanotation environment.
 Read [MvEI architecture](../../docs/movement/architecture.md) before changing
 document or vocabulary behavior.
 
-The initial document is validated and embedded as escaped, nonexecuting JSON.
-Editing and local session saves keep its title, item ordering, time anchors,
-annotation links, and music co-timeline annex. Presentation HTML is never used as
-document storage. Canvas tiles support click selection and Arrow, Home, and End
-navigation with a single keyboard tab stop.
+The page is a thin shell around the phrase editor in
+`@practice-relay/movement/browser/phrase-editor`, which Practice Relay uses too. The
+initial document is validated and embedded as escaped, nonexecuting JSON. Editing and
+saving keep its title, item order, time anchors, annotation links, and music timeline.
 
-The Laban panel is a read-only projection of the active Motif. It refreshes after
-edits and session loads and surfaces source provenance and conversion warnings.
-It is not an independent corpus document or a lossless notation conversion.
-Invalid or unavailable browser storage leaves the active document in place and
-reports the error in the live status region.
+One copy can be saved in the browser. The page asks before it replaces unsaved changes
+or a different saved phrase, and warns before closing with unsaved changes. Phrase
+files can be opened and downloaded.
+
+The Laban teaching view is a read-only, simplified table of the active phrase and
+lists what it leaves out. It is not a lossless notation conversion.

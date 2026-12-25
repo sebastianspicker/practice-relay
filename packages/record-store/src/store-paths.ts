@@ -14,6 +14,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  realpathSync,
   readdirSync,
   readSync,
   renameSync,
@@ -55,6 +56,8 @@ export function ensureDir(dir: string): void {
     existing = parent;
   }
   for (const component of missing.reverse()) {
+    // Checked before creation, so an unsafe parent fails on every start and not only the first.
+    assertTrustedDirectory(path.dirname(component));
     try {
       mkdirSync(component, { mode: PRIVATE_DIRECTORY_MODE });
     } catch (error) {
@@ -69,11 +72,6 @@ export function ensureDir(dir: string): void {
     syncManagedDirectory(path.dirname(component));
   }
   assertTrustedDirectory(resolved);
-}
-
-/** Validate a managed directory without creating it. */
-export function validateManagedDirectory(dir: string): void {
-  assertTrustedDirectory(dir);
 }
 
 /** Return managed-directory existence while rejecting a symlink or non-directory entry. */
@@ -115,6 +113,11 @@ export function regularFileExists(filePath: string): boolean {
     if (isMissing(error)) return false;
     throw error;
   }
+}
+
+/** Whether a file exists under exactly this name; some disks also find it under another spelling of its case. */
+export function exactFileExists(filePath: string): boolean {
+  return regularFileExists(filePath) && path.basename(realpathSync.native(filePath)) === path.basename(filePath);
 }
 
 /** Read a regular file through a no-follow descriptor and validate its identity before reading. */

@@ -2,6 +2,8 @@
  * Bounded OpenTimelineIO importer for Practice Relay tracks and takes.
  * Why: hostile graph traversal and lossy projection stay out of exporters.
  */
+import { createHash } from "node:crypto";
+import { isTrackType } from "@practice-relay/work-record";
 import {
   inputLimitError,
   pushWarning,
@@ -163,6 +165,7 @@ function importOtioTracks(
   }
   const children = container?.children ?? [];
   if (!Array.isArray(children)) throw new Error("OTIO tracks.children must be an array");
+  if (container) warnUnimportedMarkers(container, "timeline", warnings);
   const tracks: OtioImportResult["tracks"] = [];
   const takes: OtioImportResult["takes"] = [];
   let durationMs = EMPTY_OTIO_DURATION_MS;
@@ -172,6 +175,7 @@ function importOtioTracks(
       continue;
     }
     const imported = importOtioTrack(track, index, warnings);
+    if (!imported) continue;
     durationMs = Math.max(durationMs, imported.durationMs);
     tracks.push(imported.track);
     if (imported.take) takes.push(imported.take);
@@ -204,12 +208,29 @@ function warnUnsupportedOtioSchemas(schemas: Set<string>, warnings: ImportWarnin
 /** Project one OTIO track's first clip, retaining existing loss warnings. */
 function importOtioTrack(track: Record<string, unknown>, index: number, warnings: ImportWarning[]) {
   const name = String(track.name ?? `track-${index}`);
+  const type = String(track.kind ?? "video").toLowerCase();
+  if (!isTrackType(type)) {
+    pushWarning(warnings, "UNSUPPORTED_OTIO_NODE", `track "${name}" skipped: unsupported kind "${type}"`, name);
+    return undefined;
+  }
+  warnUnimportedMarkers(track, name, warnings);
   const clip = firstOtioClip(track.children, name, warnings);
   const media = clip ? otioClipMedia(clip) : undefined;
   const ref = media?.target_url;
   if (clip && (media == null || !ref)) pushWarning(warnings, "MISSING_MEDIA", `missing media on track "${name}" (clip has no target_url)`, name);
   const duration = rationalTimeDurationMs((clip?.source_range as { duration?: { value?: unknown; rate?: unknown } } | undefined)?.duration) ?? EMPTY_OTIO_DURATION_MS;
-  return { durationMs: duration, track: { id: `otio-tr-${index}`, type: String(track.kind ?? "video").toLowerCase(), label: name, ref }, take: ref ? { id: `otio-take-${index}`, label: name, mediaPath: ref } : undefined };
+  const start = (clip?.source_range as { start_time?: { value?: unknown } } | undefined)?.start_time?.value;
+  if (typeof start === "number" && start !== 0) pushWarning(warnings, "SOURCE_START_NOT_IMPORTED", `clip on track "${name}" starts inside its media; the start offset was not imported`, name);
+  // Content-derived ids keep a repeated import idempotent while a different timeline still adds its tracks.
+  const key = createHash("sha256").update(JSON.stringify([index, type, name, ref ?? null])).digest("hex").slice(0, 12);
+  return { durationMs: duration, track: { id: `otio-tr-${key}`, type, label: name, ref }, take: ref ? { id: `otio-take-${key}`, label: name, mediaPath: ref } : undefined };
+}
+
+/** Report markers attached to a track or one of its children. */
+function warnUnimportedMarkers(node: Record<string, unknown>, name: string, warnings: ImportWarning[]): void {
+  if (Array.isArray(node.markers) && node.markers.length > 0) {
+    pushWarning(warnings, "MARKERS_NOT_IMPORTED", `${node.markers.length} marker(s) on track "${name}" were not imported`, name);
+  }
 }
 
 /** Clip.2 keeps media under media_references[active_media_reference_key]; Clip.1 uses media_reference. */
@@ -231,6 +252,10 @@ function firstOtioClip(children: unknown, name: string, warnings: ImportWarning[
       continue;
     }
     const schema = String(child.OTIO_SCHEMA ?? "");
+    warnUnimportedMarkers(child, name, warnings);
+    if (!/^(?:Clip|Gap|Transition)\./u.test(schema)) {
+      pushWarning(warnings, "UNSUPPORTED_OTIO_NODE", `${schema || "untyped"} child skipped on track "${name}"`, name);
+    }
     if (schema.startsWith("Clip.")) {
       if (clip) extraClips += 1;
       else clip = child;

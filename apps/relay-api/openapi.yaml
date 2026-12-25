@@ -57,6 +57,7 @@ paths:
       responses:
         "200": { description: Restored backup manifest }
         "400": { description: Invalid request or durable store unavailable }
+        "500": { description: Storage fault; the cause is logged }
         "403": { description: Operations-admin role or lab restore flag required }
   /ops/audit:
     get:
@@ -99,14 +100,16 @@ paths:
       security: []
       responses:
         "200": { description: OIDC login result }
-        "400": { description: Invalid OIDC login initiation }
+        "400": { description: Invalid OIDC login initiation or unregistered client, issuer, deployment, or target }
+        "429": { description: Too many logins from this address or too many pending launches }
     post:
       summary: Begin lab-only LTI OIDC login
       description: Lab-only local-mock LTI endpoint; it does not use Practice Relay bearer sessions.
       security: []
       responses:
         "200": { description: OIDC login result }
-        "400": { description: Invalid OIDC login initiation }
+        "400": { description: Invalid OIDC login initiation or unregistered client, issuer, deployment, or target }
+        "429": { description: Too many logins from this address or too many pending launches }
   /lti/jwks:
     get:
       summary: Read lab-only LTI JWKS
@@ -138,7 +141,7 @@ paths:
       security: []
       responses:
         "200": { description: Verified launch }
-        "400": { description: Invalid state or ID token }
+        "400": { description: Invalid state, ID token, target link, or assignment }
   /profiles:
     get:
       summary: List public WorkRecord profile definitions
@@ -211,7 +214,7 @@ paths:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     post:
       summary: Add a configured user as a WorkRecord member or faculty reviewer
-      description: Bearer-authenticated record-member mutation. Students may invite configured faculty accounts only; broader membership changes require faculty or admin membership, and assigning admin requires a configured operations-admin actor.
+      description: Bearer-authenticated record-member mutation. Students may invite configured faculty accounts only; changing an existing member and broader membership changes require faculty or admin membership, and assigning admin requires a configured operations-admin actor.
       responses:
         "200": { description: Updated WorkRecord }
         "400": { description: Invalid member }
@@ -241,8 +244,11 @@ paths:
       description: Bearer-authenticated record-member mutation. Media metadata is assigned by the server.
       responses:
         "200": { description: Updated WorkRecord and media metadata }
+        "400": { description: Empty body or invalid take id }
+        "409": { description: The current recording of this take is referenced as evidence, or the upload lease ended }
         "413": { description: Body or per-record quota exceeded }
         "429": { description: Another media upload is active }
+        "503": { description: The upload may have been saved; reload the record before trying again }
   /work-records/{id}/preferred-take:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     put:
@@ -274,20 +280,22 @@ paths:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     post:
       summary: Submit an immutable named version
-      responses: { "200": { description: Updated WorkRecord and lab AGS result } }
+      responses: { "200": { description: Updated WorkRecord and lab AGS result }, "409": { description: A version with this name exists } }
   /work-records/{id}/export:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     post:
       summary: Export a record-release-permitted WorkRecord package
       responses:
         "200": { description: JSON package export or ZIP when requested }
+        "400": { description: Unknown format; use json or zip }
         "403": { description: Consent or use policy does not permit export }
   /work-records/{id}/share:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     post:
-      summary: Share a record-release-permitted WorkRecord
+      summary: Check whether the whole WorkRecord may be released
+      description: Checks recorded release decisions only. Nothing is sent and access does not change.
       responses:
-        "200": { description: Share result }
+        "200": { description: Record id and releasable=true }
         "403": { description: Consent or use policy does not permit sharing }
   /work-records/{id}/analysis:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
@@ -305,13 +313,13 @@ paths:
     post:
       summary: Build a lab-only LTI launch or simulate AGS passback
       description: Bearer-authenticated record mutation using lab-only LTI configuration.
-      responses: { "200": { description: LTI launch or simulated AGS result } }
+      responses: { "200": { description: LTI launch or simulated AGS result }, "429": { description: Too many launches from this account or too many pending launches } }
   /work-records/{id}/interop:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     post:
       summary: Import EAF or OTIO JSON, or export a policy-approved canonical WorkRecord projection
       description: Interop export validates the complete WorkRecord and applies its whole-record release decisions. Evidence-specific purpose-and-destination grants are a separate scope and are never inferred from record release.
-      responses: { "200": { description: Import result or interop export }, "400": { description: Invalid interop request or stored WorkRecord }, "403": { description: Export policy denied } }
+      responses: { "200": { description: Import result with imported and skipped counts, or interop export }, "400": { description: Invalid interop request or stored WorkRecord }, "403": { description: Export policy denied } }
   /work-records/{id}/subjects:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     post:
@@ -321,6 +329,7 @@ paths:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]
     post:
       summary: Add an evidence artifact
+      description: representedSubjectIds must name at least one subject of the record.
       responses: { "201": { description: Updated WorkRecord }, "400": { description: Invalid artifact } }
   /work-records/{id}/annotations:
     parameters: [ { $ref: "#/components/parameters/WorkRecordId" } ]

@@ -10,7 +10,7 @@ import {
   issueMockPlatformLaunch,
 } from "./platform.mjs";
 import { resolveLtiSecret } from "@practice-relay/lti";
-import { apiFetch, matches, readJson, sendJson } from "./request-http.mjs";
+import { apiFetch, matches, MockRequestError, readJson, sendJson } from "./request-http.mjs";
 
 function toolRegistration(context) {
   return /** @type {Record<string, string>} */ (context.registry.get().tool ?? {});
@@ -107,23 +107,20 @@ async function handleLaunch(context) {
     });
     return true;
   }
-  const issued = issueMockPlatformLaunch(score, {
-    userId: body.userId ?? "faculty-ada",
-    secret,
-    deploymentId: tool.deploymentId,
-    platformIss: platform.issuer,
-    targetLinkUri: tool.targetLinkUri,
-    clientId: tool.clientId,
-    nonce: oidcParams.nonce,
-  });
-  if (!issued.validation.ok) {
-    sendJson(context.res, 400, {
-      ok: false,
-      banner: MOCK_PLATFORM_BANNER,
-      error: "assignment validation failed",
-      validation: issued.validation,
+  let issued;
+  try {
+    issued = issueMockPlatformLaunch(score, {
+      userId: body.userId ?? "faculty-ada",
+      secret,
+      deploymentId: tool.deploymentId,
+      platformIss: platform.issuer,
+      targetLinkUri: tool.targetLinkUri,
+      clientId: tool.clientId,
+      nonce: oidcParams.nonce,
     });
-    return true;
+  } catch (error) {
+    if (error instanceof TypeError) throw new MockRequestError(400, error.message);
+    throw error;
   }
   const accepted = await apiFetch(
     context,
@@ -167,7 +164,7 @@ async function handleAgsScore(context) {
       body: {
         grant_type: "client_credentials",
         client_id: tool.clientId ?? "practice-relay-tool",
-        client_secret: process.env.PRACTICE_RELAY_LTI_CLIENT_SECRET ?? secret,
+        client_secret: process.env.PRACTICE_RELAY_LTI_CLIENT_SECRET?.trim() || secret,
         scope: issued.token?.scope,
       },
     },

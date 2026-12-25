@@ -54,9 +54,11 @@ assert stable `ImportWarningCode` values (see
 | `MISSING_MEDIA` | Empty `MEDIA_FILE`, no `MEDIA_DESCRIPTOR` |
 | `EMPTY_ANNOTATION` | Blank region annotation value |
 | `ORPHAN_COMMENT` | Comment span matches no region; the comment is dropped |
-| `REGION_DROPPED` | Region with end <= start (e.g. unknown time slot) or a duplicate region id is dropped |
+| `REGION_DROPPED` | Region with end <= start or a duplicate region id is dropped |
 | `MALFORMED_ANNOTATION` | Unclosed `ANNOTATION_VALUE`; remaining annotations on that tier are skipped |
-| `MISSING_TIME_SLOT` | Broken `TIME_SLOT_REF` from the partner export |
+| `MISSING_TIME_SLOT` | Annotation whose `TIME_SLOT` is unknown or has no `TIME_VALUE`; the annotation is dropped |
+| `AMBIGUOUS_COMMENT_REGION` | Several regions share the comment's interval; the comment is attached to the first |
+| `UNSUPPORTED_EAF_ANNOTATION` | Annotations in a form the importer does not read (for example `REF_ANNOTATION`) |
 
 ### From `partner-nle.otio.json`
 
@@ -64,10 +66,11 @@ assert stable `ImportWarningCode` values (see
 |------|-----|
 | `GAP_SKIPPED` | Breath gap after the wide take |
 | `TRANSITION_SKIPPED` | Audio crossfade |
-| `UNSUPPORTED_OTIO_NODE` | Generator / non-clip schemas |
+| `UNSUPPORTED_OTIO_NODE` | Generator / non-clip schemas, nested children, and tracks of an unsupported kind |
 | `MISSING_MEDIA` | Close-up offline (null media reference) |
 | `MARKERS_NOT_IMPORTED` | Timeline markers not mapped to regions |
 | `EXTRA_CLIPS_SKIPPED` | Only the first clip per track is imported |
+| `SOURCE_START_NOT_IMPORTED` | A clip starts inside its media; the offset is not kept |
 
 Any import reports at most 200 warnings, each message and path at most 256
 characters; beyond that a single `WARNINGS_TRUNCATED` entry is added.

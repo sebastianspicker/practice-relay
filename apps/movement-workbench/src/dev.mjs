@@ -35,6 +35,10 @@ await startStaticServer({
   label: BRAND,
   mounts: [
     {
+      urlPrefix: "/packages/design/",
+      root: join(__dirname, "../../../packages/design"),
+    },
+    {
       urlPrefix: "/packages/movement/",
       root: join(__dirname, "../../../packages/movement"),
     },

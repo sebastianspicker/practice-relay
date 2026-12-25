@@ -6,7 +6,7 @@ import type { Database } from "@practice-relay/database";
 import { requireMediaStoreMigrations } from "./migrations.js";
 import { resolveMediaStoreLimits } from "./filesystem-media-store.js";
 import { safeId } from "./media-safety.js";
-import { stageReadable, TransferGate, verifiedDownloadStage } from "./staging.js";
+import { removeStaleTemporaries, stageReadable, TransferGate, verifiedDownloadStage } from "./staging.js";
 import { MediaAdmissionError, MediaLeaseExpiredError, MediaQuotaError, type AttachMediaUploadOptions, type MediaBlobMeta, type MediaStoreAdapter, type MediaStoreLimits, type MediaUploadReservation, type ObjectStorageAdapter, type ReserveMediaUploadInput, type StagedMediaFile } from "./types.js";
 
 type UploadRow = {
@@ -75,7 +75,8 @@ export function createPostgresMediaStore(options: PostgresMediaStoreOptions): Me
   const activeStageCleanups = new Set<() => Promise<void>>();
   let readyPromise: Promise<void> | undefined;
   let closed = false;
-  const ready = (): Promise<void> => readyPromise ??= requireMediaStoreMigrations(database);
+  const ready = (): Promise<void> => readyPromise ??= requireMediaStoreMigrations(database)
+    .catch((error: unknown) => { readyPromise = undefined; throw error; });
 
   function releaseUploadProcess(uploadId: string, ownerToken: string): void {
     const owned = uploadReleases.get(uploadId);
@@ -148,7 +149,7 @@ export function createPostgresMediaStore(options: PostgresMediaStoreOptions): Me
 
   const store: MediaStoreAdapter = {
     rootDir: `postgres-media:${tenant}`, backend: `postgres+${objectStore.backend}`, limits,
-    async initialize() { if (closed) throw new Error("media store is closed"); await ready(); await objectStore.checkHealth?.(); },
+    async initialize() { if (closed) throw new Error("media store is closed"); await ready(); await objectStore.checkHealth?.(); await removeStaleTemporaries(stagingRoot); },
     async reserveUpload(input: ReserveMediaUploadInput) {
       await ready(); safeId(input.recordId); safeId(input.takeId);
       if (input.declaredByteSize !== undefined && (!Number.isSafeInteger(input.declaredByteSize) || input.declaredByteSize < 0 || input.declaredByteSize > limits.maxObjectBytes)) throw new MediaQuotaError("invalid or oversized declared media length");

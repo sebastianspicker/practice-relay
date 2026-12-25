@@ -122,7 +122,6 @@ test("retains injected runtime identities and falsy override values", () => {
     labRsaKeys,
     ingress,
     coordination,
-    activeMediaUploads: 0,
     objectStoreMode: "",
     repoRoot: "",
   });
@@ -134,7 +133,6 @@ test("retains injected runtime identities and falsy override values", () => {
   assert.strictEqual(runtime.labRsaKeys, labRsaKeys);
   assert.strictEqual(runtime.ingress, ingress);
   assert.strictEqual(runtime.coordination, coordination);
-  assert.equal(runtime.activeMediaUploads, 0);
   assert.equal(runtime.objectStoreMode, "");
   assert.equal(runtime.repoRoot, "");
 });

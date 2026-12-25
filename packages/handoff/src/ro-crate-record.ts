@@ -4,27 +4,37 @@
  * The domain owns WorkRecord validation. This handoff boundary owns only the
  * file layout and RO-Crate serialization required for portable transport.
  */
-import { parseWorkRecord, type WorkRecord } from "@practice-relay/work-record";
+import { assertExportApproved, parseWorkRecord, type WorkRecord } from "@practice-relay/work-record";
 
 /** Complete in-memory RO-Crate file map for one WorkRecord. */
 export interface RoCratePackage {
   files: Record<string, string>;
 }
 
-/** Write a complete WorkRecord with its RO-Crate 1.3 descriptor. */
+const RO_CRATE_1_3 = "https://w3id.org/ro/crate/1.3";
+
+/** Accept the specified object form and the plain string written by earlier alphas. */
+function conformsToRoCrate13(value: unknown): boolean {
+  return value === RO_CRATE_1_3 || (value as { "@id"?: unknown } | undefined)?.["@id"] === RO_CRATE_1_3;
+}
+
+/** Write a complete, release-approved WorkRecord with its RO-Crate 1.3 descriptor. */
 export function writeRoCrate13(record: WorkRecord): RoCratePackage {
   const canonical = parseWorkRecord(record);
+  assertExportApproved(canonical, { mode: "record-release" });
   const descriptor = {
     "@id": "ro-crate-metadata.json",
     "@type": "CreativeWork",
-    conformsTo: "https://w3id.org/ro/crate/1.3",
+    conformsTo: { "@id": RO_CRATE_1_3 },
     about: { "@id": "./" },
   };
   const root = {
     "@id": "./",
     "@type": "Dataset",
     name: canonical.title,
-    conformsTo: "https://w3id.org/ro/crate/1.3",
+    description: "Complete WorkRecord transport package.",
+    datePublished: new Date().toISOString(),
+    hasPart: [{ "@id": "work-record.json" }],
     mainEntity: { "@id": "work-record.json" },
   };
   return {
@@ -33,7 +43,7 @@ export function writeRoCrate13(record: WorkRecord): RoCratePackage {
       "ro-crate-metadata.json": JSON.stringify(
         {
           "@context": "https://w3id.org/ro/crate/1.3/context",
-          "@graph": [descriptor, root],
+          "@graph": [descriptor, root, { "@id": "work-record.json", "@type": "File", name: "WorkRecord", encodingFormat: "application/json" }],
         },
         null,
         2,
@@ -53,14 +63,13 @@ export function readRoCrate13(pkg: RoCratePackage): WorkRecord {
     graph.some(
       (node) =>
         node["@id"] === "ro-crate-metadata.json" &&
-        node.conformsTo === "https://w3id.org/ro/crate/1.3",
+        conformsToRoCrate13(node.conformsTo),
     );
   const hasRoot =
     Array.isArray(graph) &&
     graph.some(
       (node) =>
         node["@id"] === "./" &&
-        node.conformsTo === "https://w3id.org/ro/crate/1.3" &&
         (node.mainEntity as { "@id"?: unknown } | undefined)?.["@id"] ===
           "work-record.json",
     );

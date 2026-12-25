@@ -113,6 +113,9 @@ function oidcRegistrationError(parsed, opts, expectedTargetLinkUri) {
   if (opts.expectedIssuer && parsed.params.iss !== opts.expectedIssuer) {
     return "iss does not match trusted platform issuer";
   }
+  if (opts.expectedDeploymentId && parsed.params.lti_deployment_id !== opts.expectedDeploymentId) {
+    return "lti_deployment_id does not match tool registration";
+  }
   return parsed.params.target_link_uri !== expectedTargetLinkUri
     ? "target_link_uri does not match tool registration"
     : undefined;
@@ -187,6 +190,7 @@ export function buildOidcAuthorizationRedirect(initiation, opts = {}) {
  *   platformAuthUrl?: string,
  *   expectedClientId?: string,
  *   expectedIssuer?: string,
+ *   expectedDeploymentId?: string,
  *   redirectUri?: string,
  *   expectedTargetLinkUri?: string,
  * }} [opts]

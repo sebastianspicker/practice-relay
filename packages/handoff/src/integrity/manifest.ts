@@ -29,6 +29,7 @@ export function buildWorkRecordPackageManifest(
     profile: WORK_RECORD_PACKAGE_PROFILE_URI,
     workRecordId: canonical.id,
     title: canonical.title,
+    ...(canonical.revision !== undefined && { revision: canonical.revision }),
     createdAt: new Date().toISOString(),
     preferredTakeId: opts.preferredTakeId ?? canonical.preferredTakeId,
     tracks: canonical.tracks.map((t) => ({
@@ -38,6 +39,13 @@ export function buildWorkRecordPackageManifest(
       ref: t.ref,
     })),
     takes: packageTakes(canonical),
+    artifacts: canonical.artifacts.map(({ id, name, mediaType, contentUrl, sha256 }) => ({
+      id,
+      name,
+      ...(mediaType !== undefined && { mediaType }),
+      ...(contentUrl !== undefined && { contentUrl }),
+      ...(sha256 !== undefined && { sha256 }),
+    })),
     consentSummary,
     musicxmlRef:
       canonical.tracks.find((t) => t.type === "music_notation")?.ref ?? null,
@@ -64,7 +72,7 @@ function packageConsentSummary(record: WorkRecord, opts: BuildWorkRecordPackageO
 
 /**
  * Purposes every subject counted by the record-release gate currently allows.
- * Same subject rule as hasExportableUsePolicy: latest snapshot per subject, all
+ * Same required subjects as hasExportableUsePolicy: latest snapshot per subject, all
  * student members when present, otherwise every subject with a snapshot. Withdrawn or superseded purposes never appear,
  * and no purpose is invented when the subjects share none.
  */
@@ -81,8 +89,18 @@ function currentReleasePurposes(record: WorkRecord): string[] {
   return [...new Set(releases[0]?.purposes ?? [])].filter((purpose) => releases.every((release) => release.purposes.includes(purpose)));
 }
 
-/** Prefer rich take metadata while retaining legacy take-id-only export support. */
-function packageTakes(record: WorkRecord) {
-  const richTakes = record.takes ?? [];
-  return richTakes.length > 0 ? richTakes.map((take) => ({ id: take.id, label: take.label, mediaPath: take.mediaPath })) : (record.takeIds ?? []).map((id) => ({ id }));
+/** List every take id once, with its recorded metadata and integrity hash when available. */
+function packageTakes(record: WorkRecord): WorkRecordPackageManifest["takes"] {
+  const richTakes = new Map((record.takes ?? []).map((take) => [take.id, take]));
+  return [...new Set([...(record.takeIds ?? []), ...richTakes.keys()])].map((id) => {
+    const { label, mediaPath, contentType, sha256, byteSize } = richTakes.get(id) ?? {};
+    return {
+      id,
+      ...(label !== undefined && { label }),
+      ...(mediaPath !== undefined && { mediaPath }),
+      ...(contentType !== undefined && { contentType }),
+      ...(sha256 !== undefined && { sha256 }),
+      ...(byteSize !== undefined && { byteSize }),
+    };
+  });
 }

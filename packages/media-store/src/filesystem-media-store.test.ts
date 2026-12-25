@@ -190,6 +190,7 @@ test("single-process S3 metadata survives restart and retains pending quota", as
       const bytes = objects.get(key);
       return bytes ? new Response(bytes, { status: 200 }) : new Response(null, { status: 404 });
     }
+    if (init?.method === "HEAD") return new Response(null, { status: 200 });
     if (init?.method === "DELETE") {
       return new Response(null, { status: objects.delete(key) ? 204 : 404 });
     }

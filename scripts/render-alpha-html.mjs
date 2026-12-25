@@ -4,7 +4,7 @@
  */
 import { Buffer } from "node:buffer";
 import { log } from "node:console";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { argv } from "node:process";
 import { fileURLToPath } from "node:url";
 import { buildPageHtml } from "../apps/movement-schema-site/src/content.mjs";
@@ -177,65 +177,48 @@ export function makeSnapshotHtml(html, rewrites) {
   );
 }
 
+/** Replace a page's stylesheet link with its expanded CSS; mounted package paths become repository paths. */
+export function inlineStylesheet(html, link, cssPath) {
+  if (!html.includes(link)) throw new Error(`page is missing its stylesheet link: ${link}`);
+  const depth = relative(dirname(cssPath), root).replaceAll("\\", "/");
+  const entry = readRepositoryText(root, cssPath).replace(/@import "\.?\/packages\//gu, `@import "${depth}/packages/`);
+  const css = expandCssImports(entry, { repositoryRoot: root, stylesheetPath: cssPath })
+    .replaceAll('url("./fonts/', 'url("../../../packages/design/fonts/');
+  return html.replace(link, () => `<style>\n${css}\n</style>`);
+}
+
 /** Build generated HTML from current shipped modules without writing files. */
 function buildAlphaArtifacts() {
-  const practiceRelayCssPath = join(root, "apps/relay-web/src/app.css");
-  const practiceRelayHtml = readRepositoryText(
-    root,
-    "apps/relay-web/src/index.html",
-  );
-  const practiceRelayCss = expandCssImports(
-    readRepositoryText(root, practiceRelayCssPath),
-    { repositoryRoot: root, stylesheetPath: practiceRelayCssPath },
-  );
-  const practiceRelayStylesheetLink = '<link rel="stylesheet" href="./app.css">';
-  if (!practiceRelayHtml.includes(practiceRelayStylesheetLink)) {
-    throw new Error("Practice Relay HTML is missing its canonical app.css link");
-  }
-  const practiceRelaySnapshotHtml = practiceRelayHtml.replace(
-    practiceRelayStylesheetLink,
-    `<style>\n${practiceRelayCss}\n</style>`,
-  );
+  const relayHtml = readRepositoryText(root, "apps/relay-web/src/index.html");
   const schemaHtml = buildPageHtml();
-  const mveiWorkbenchHtml = renderMveiWorkbench(loadDemoMotif());
-
+  const workbenchHtml = renderMveiWorkbench(loadDemoMotif());
   return [
     {
       name: "practice-relay-web",
-      html: practiceRelaySnapshotHtml,
+      html: relayHtml,
+      stylesheet: ['<link rel="stylesheet" href="./app.css">', join(root, "apps/relay-web/src/app.css")],
       runtimePath: null,
       snapshotRewrites: [
-        [
-          "./practice-relay-app.mjs",
-          "../../../apps/relay-web/src/practice-relay-app.mjs",
-        ],
-        [
-          'url("../assets/fonts/',
-          'url("../../../apps/relay-web/src/assets/fonts/',
-        ],
+        ["./practice-relay-app.mjs", "../../../apps/relay-web/src/practice-relay-app.mjs"],
+        ["./assets/", "../../../apps/relay-web/src/assets/"],
+        ["./packages/", "../../../packages/"],
       ],
     },
     {
       name: "mvei-schema-site",
       html: schemaHtml,
+      stylesheet: ['<link rel="stylesheet" href="./site.css">', join(root, "apps/movement-schema-site/site.css")],
       runtimePath: join(root, "apps/movement-schema-site/index.html"),
-      snapshotRewrites: [
-        [
-          "/packages/movement/fixtures/corpus/index.json",
-          "../../../packages/movement/fixtures/corpus/index.json",
-        ],
-      ],
+      snapshotRewrites: [['"/packages/', '"../../../packages/']],
     },
     {
       name: "mvei-workbench",
-      html: mveiWorkbenchHtml,
+      html: workbenchHtml,
+      stylesheet: ['<link rel="stylesheet" href="./workbench.css">', join(root, "apps/movement-workbench/src/workbench.css")],
       runtimePath: join(root, "apps/movement-workbench/src/index.html"),
       snapshotRewrites: [
-        ["./workbench.css", "../../../apps/movement-workbench/src/workbench.css"],
-        [
-          "./workbench-client.mjs",
-          "../../../apps/movement-workbench/src/workbench-client.mjs",
-        ],
+        ['"/packages/', '"../../../packages/'],
+        ["./workbench-client.mjs", "../../../apps/movement-workbench/src/workbench-client.mjs"],
       ],
     },
   ];
@@ -248,7 +231,7 @@ export function renderAlphaHtml() {
     writeContainedText(
       root,
       sourcePath,
-      makeSnapshotHtml(target.html, target.snapshotRewrites),
+      inlineStylesheet(makeSnapshotHtml(target.html, target.snapshotRewrites), ...target.stylesheet),
     );
     if (target.runtimePath) writeContainedText(root, target.runtimePath, target.html);
     log(`OK  ${target.name}: ${sourcePath} (${target.html.length} bytes)`);

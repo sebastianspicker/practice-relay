@@ -11,6 +11,10 @@ await startStaticServer({
   label: "MvEI schema site",
   mounts: [
     {
+      urlPrefix: "/packages/design/",
+      root: join(repositoryRoot, "packages/design"),
+    },
+    {
       urlPrefix: "/packages/movement/fixtures/corpus/",
       root: join(repositoryRoot, "packages/movement/fixtures/corpus"),
     },

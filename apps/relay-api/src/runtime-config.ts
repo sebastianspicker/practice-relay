@@ -4,6 +4,7 @@
  * injected environment object, so no setting is parsed in two places.
  */
 import path from "node:path";
+import { LTI_DEFAULT_LAUNCH_URL } from "@practice-relay/lti";
 
 /** Process layout accepted by PRACTICE_RELAY_TOPOLOGY. */
 export type ApiTopology = "single-process" | "multi-process";
@@ -120,5 +121,34 @@ export function readApiRuntimeConfig(
       requireDurable: env.PRACTICE_RELAY_REQUIRE_DURABLE === "1",
       requireSecrets: env.PRACTICE_RELAY_REQUIRE_SECRETS === "1",
     },
+  };
+}
+
+/** Registration values of the one LTI platform this tool trusts. */
+export type LtiConfig = {
+  launchUrl: string;
+  platformAuthUrl: string;
+  platformIssuer: string;
+  clientId: string;
+  deploymentId: string;
+  /** Separate AGS client secret; the shared LTI secret applies when unset. */
+  clientSecret?: string;
+};
+
+function configuredUrl(env: NodeJS.ProcessEnv, name: string, fallback: string): string {
+  const value = env[name]?.trim() || fallback;
+  if (!URL.canParse(value)) throw new Error(`${name} must be an absolute URL`);
+  return value;
+}
+
+/** Read the LTI registration; the runtime calls this at startup so bad values fail early. */
+export function readLtiConfig(env: NodeJS.ProcessEnv = process.env): LtiConfig {
+  return {
+    launchUrl: configuredUrl(env, "PRACTICE_RELAY_LTI_LAUNCH_URL", LTI_DEFAULT_LAUNCH_URL),
+    platformAuthUrl: configuredUrl(env, "PRACTICE_RELAY_LTI_PLATFORM_AUTH_URL", "http://localhost:8790/platform/auth"),
+    platformIssuer: env.PRACTICE_RELAY_LTI_PLATFORM_ISS?.trim() || "https://practice-relay.local/mock-platform",
+    clientId: env.PRACTICE_RELAY_LTI_CLIENT_ID?.trim() || "practice-relay-tool",
+    deploymentId: env.PRACTICE_RELAY_LTI_DEPLOYMENT_ID?.trim() || "practice-relay-lab-deploy-1",
+    clientSecret: env.PRACTICE_RELAY_LTI_CLIENT_SECRET?.trim() || undefined,
   };
 }

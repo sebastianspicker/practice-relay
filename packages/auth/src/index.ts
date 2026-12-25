@@ -4,7 +4,7 @@
  * Dev seed users have fixed passwords only when configured-user strict mode is off.
  * Tokens are HMAC-signed Bearer tokens (no external IdP).
  */
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 export { AuthenticationBusyError } from "./password-derivation.ts";
 import { derivePasswordKeyAsync } from "./password-derivation.ts";
 import { readPrivateRegularFile } from "./private-file.js";
@@ -195,8 +195,10 @@ function resolveConfiguredAuthUsersRaw(env: NodeJS.ProcessEnv): string | undefin
   if (!file) return json;
   try {
     return readPrivateRegularFile(file);
-  } catch {
-    throw new Error("configured auth users file could not be read");
+  } catch (error) {
+    // Messages from the private-file check carry no path; filesystem errors do.
+    const reason = error instanceof Error && !(error as NodeJS.ErrnoException).code ? `: ${error.message}` : "";
+    throw new Error(`configured auth users file could not be read${reason}`);
   }
 }
 
@@ -250,6 +252,11 @@ function sign(payloadB64: string, secret: string): string {
   return b64url(createHmac("sha256", secret).update(payloadB64).digest());
 }
 
+/** Bind tokens to the current password so replacing a hash ends existing sessions. */
+function passwordFingerprint(passwordHash: string | undefined): string {
+  return createHash("sha256").update(passwordHash ?? "").digest("base64url").slice(0, 16);
+}
+
 const ephemeralAuthSecret = randomBytes(32).toString("base64url");
 const invalidLoginPasswordHash = createScryptPasswordHash("invalid-login-password");
 
@@ -275,6 +282,7 @@ export function createAuthService(
         name: u.displayName,
         role: u.defaultRole,
         exp,
+        pwd: passwordFingerprint(u.passwordHash),
         nonce: randomBytes(8).toString("hex"),
       };
       const payloadB64 = b64url(JSON.stringify(body));
@@ -308,6 +316,7 @@ export function createAuthService(
         name: string;
         role: AuthUser["defaultRole"];
         exp: number;
+        pwd?: string;
       };
       try {
         const json = Buffer.from(
@@ -323,6 +332,7 @@ export function createAuthService(
         !user ||
         !Number.isFinite(body.exp) ||
         Date.now() > body.exp ||
+        body.pwd !== passwordFingerprint(user.passwordHash) ||
         body.name !== user.displayName ||
         body.role !== user.defaultRole
       ) {

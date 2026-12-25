@@ -32,9 +32,17 @@ export function withNextRecordRevision(
   };
 }
 
+/** PostgreSQL cannot store U+0000, so every backend rejects it the same way. */
+function withoutNul(record: WorkRecord): WorkRecord {
+  if (/(?<!\\)(?:\\\\)*\\u0000/u.test(JSON.stringify(record))) {
+    throw new Error("record text must not contain the NUL character");
+  }
+  return record;
+}
+
 /** Parse a record about to be written; schema failures are client-attributable validation errors. */
 export function parseWrittenRecord(record: unknown): WorkRecord {
-  return asWorkRecordValidation(() => parseWorkRecord(record));
+  return asWorkRecordValidation(() => withoutNul(parseWorkRecord(record)));
 }
 
 /** Parse the requested transition result and assign its next revision. */
@@ -44,6 +52,6 @@ export function parseNextRecord(
   requested: unknown,
 ): WorkRecord {
   return asWorkRecordValidation(() =>
-    parseWorkRecord(withNextRecordRevision(id, previous, parseWorkRecord(requested))),
+    withoutNul(parseWorkRecord(withNextRecordRevision(id, previous, parseWorkRecord(requested)))),
   );
 }

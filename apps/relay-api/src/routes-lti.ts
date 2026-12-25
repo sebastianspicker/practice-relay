@@ -13,28 +13,46 @@ import {
   verifyAgsServiceToken,
   verifyLtiJwt,
   AGS_SCORE_SCOPE,
-  LTI_DEFAULT_LAUNCH_URL,
   LTI_STATUS,
+  validateMultiAssetAssignmentPayload,
 } from "@practice-relay/lti";
+import { isLtiCapacityError } from "@practice-relay/runtime-state";
 import { hasExportableUsePolicy } from "@practice-relay/work-record";
 import { requireMutationAccess } from "./access.ts";
 import { queryOf, readJson, sendJson, sendProblem } from "./api-http.ts";
-import {
-  consumePendingLtiLaunch,
-  registerPendingLtiLaunch,
-} from "./lti-state.ts";
 import type { RequestContext, RouteResult } from "./request-context.ts";
 import { attemptRequestValue } from "./request-errors.ts";
 import type { RecordRouteParams } from "./record-route-types.ts";
+import { admitLtiLogin } from "./request-source.ts";
+import { readLtiConfig } from "./runtime-config.ts";
 import type { PendingLtiLaunch } from "./runtime.ts";
 
-function configuredLtiLaunchUrl(): string {
-  return (
-    process.env.PRACTICE_RELAY_LTI_LAUNCH_URL?.trim() || LTI_DEFAULT_LAUNCH_URL
-  );
+/** Launch state is an opaque, bounded, printable value. */
+function validLaunchState(state: unknown): state is string {
+  return typeof state === "string" && state !== "" && state.length <= 4096 && !/[\u0000-\u001f\u007f]/u.test(state);
+}
+
+/** Store pending launch state, answering 429 when the shared capacity is used up. */
+async function registerLaunch(
+  ctx: RequestContext,
+  state: string,
+  pending: Omit<PendingLtiLaunch, "expiresAt">,
+): Promise<boolean> {
+  try {
+    await ctx.runtime.coordination.registerLtiLaunch(state, pending);
+    return true;
+  } catch (error) {
+    if (!isLtiCapacityError(error)) throw error;
+    sendProblem(ctx.res, 429, "Too Many Requests", "too many pending LTI launches; try again later");
+    return false;
+  }
 }
 
 async function handleOidcLogin(ctx: RequestContext): Promise<void> {
+  if (!admitLtiLogin(ctx)) {
+    sendProblem(ctx.res, 429, "Too Many Requests", "too many LTI logins from this address; try again later");
+    return;
+  }
   const fromQuery: Record<string, unknown> = {};
   Object.setPrototypeOf(fromQuery, null);
   for (const [key, value] of queryOf(ctx.req).entries()) {
@@ -61,19 +79,14 @@ async function handleOidcLogin(ctx: RequestContext): Promise<void> {
       });
     }
   }
-  const platformAuthUrl =
-    process.env.PRACTICE_RELAY_LTI_PLATFORM_AUTH_URL?.trim() ||
-    "http://localhost:8790/platform/auth";
-  const launchUrl = configuredLtiLaunchUrl();
+  const lti = readLtiConfig();
   const result = processOidcLoginInitiation(merged, {
-    platformAuthUrl,
-    redirectUri: launchUrl,
-    expectedTargetLinkUri: launchUrl,
-    expectedClientId:
-      process.env.PRACTICE_RELAY_LTI_CLIENT_ID?.trim() || "practice-relay-tool",
-    expectedIssuer:
-      process.env.PRACTICE_RELAY_LTI_PLATFORM_ISS?.trim() ||
-      "https://practice-relay.local/mock-platform",
+    platformAuthUrl: lti.platformAuthUrl,
+    redirectUri: lti.launchUrl,
+    expectedTargetLinkUri: lti.launchUrl,
+    expectedClientId: lti.clientId,
+    expectedIssuer: lti.platformIssuer,
+    expectedDeploymentId: lti.deploymentId,
   });
   if (!result.ok) {
     sendProblem(
@@ -99,12 +112,12 @@ async function handleOidcLogin(ctx: RequestContext): Promise<void> {
     );
     return;
   }
-  await registerPendingLtiLaunch(ctx.runtime, state, {
+  if (!await registerLaunch(ctx, state, {
     nonce,
     issuer: oidc.received.iss,
     audience: oidc.received.client_id,
     deploymentId: oidc.received.lti_deployment_id,
-  });
+  })) return;
   sendJson(ctx.res, 200, result);
 }
 
@@ -141,9 +154,8 @@ async function handleServiceToken(ctx: RequestContext): Promise<void> {
     return;
   }
   const opsSecrets = ctx.runtime.opsSecrets;
-  const expectedClientId =
-    process.env.PRACTICE_RELAY_LTI_CLIENT_ID?.trim() || "practice-relay-tool";
-  if (body.client_id !== expectedClientId) {
+  const lti = readLtiConfig();
+  if (body.client_id !== lti.clientId) {
     sendProblem(ctx.res, 401, "Unauthorized", "invalid client credentials");
     return;
   }
@@ -165,8 +177,7 @@ async function handleServiceToken(ctx: RequestContext): Promise<void> {
   const token = issueAgsServiceToken({
     clientId: body.client_id,
     clientSecret: body.client_secret,
-    expectedClientSecret:
-      process.env.PRACTICE_RELAY_LTI_CLIENT_SECRET ?? opsSecrets.ltiSecret,
+    expectedClientSecret: lti.clientSecret ?? opsSecrets.ltiSecret,
     secret: opsSecrets.ltiSecret,
     scope: requestedScope,
   });
@@ -196,6 +207,10 @@ async function handleAgsScore(ctx: RequestContext): Promise<void> {
   }>(ctx.req);
   if (!body.recordId || !body.userId) {
     sendProblem(ctx.res, 400, "Bad Request", "recordId and userId required");
+    return;
+  }
+  if (typeof body.scoreGiven !== "number" || typeof body.scoreMaximum !== "number") {
+    sendProblem(ctx.res, 400, "Bad Request", "scoreGiven and scoreMaximum are required numbers");
     return;
   }
   const processed = processAgsScoreWithServiceToken(
@@ -259,8 +274,8 @@ async function handleLaunch(ctx: RequestContext): Promise<void> {
     idToken?: string;
     state?: string;
   }>(ctx.req);
-  const pending = body.state
-    ? await consumePendingLtiLaunch(ctx.runtime, body.state)
+  const pending = validLaunchState(body.state)
+    ? await ctx.runtime.coordination.consumeLtiLaunch(body.state)
     : undefined;
   if (!pending) {
     sendProblem(ctx.res, 400, "Bad Request", "invalid or expired OIDC state");
@@ -271,12 +286,17 @@ async function handleLaunch(ctx: RequestContext): Promise<void> {
     sendProblem(ctx.res, 400, "Bad Request", "invalid id_token");
     return;
   }
-  sendJson(ctx.res, 200, {
-    ok: true,
-    ltiStatus: LTI_STATUS,
-    sub: claims.sub,
-    assignment: launchAssignment(claims),
-  });
+  if (claims["https://purl.imsglobal.org/spec/lti/claim/target_link_uri"] !== readLtiConfig().launchUrl) {
+    sendProblem(ctx.res, 400, "Bad Request", "target_link_uri does not match tool registration");
+    return;
+  }
+  const assignment = launchAssignment(claims);
+  const validation = validateMultiAssetAssignmentPayload(assignment);
+  if (!validation.ok) {
+    sendProblem(ctx.res, 400, "Bad Request", `invalid assignment: ${validation.errors}`);
+    return;
+  }
+  sendJson(ctx.res, 200, { ok: true, ltiStatus: LTI_STATUS, sub: claims.sub, assignment });
 }
 
 type LtiRouteHandler = (ctx: RequestContext) => void | Promise<void>;
@@ -322,8 +342,13 @@ export async function handleRecordLtiRoute(
     );
     return "handled";
   }
+  if (!admitLtiLogin(ctx, actor)) {
+    sendProblem(ctx.res, 429, "Too Many Requests", "too many LTI launches from this account; try again later");
+    return "handled";
+  }
   const keys = ctx.runtime.labRsaKeys;
   const opsSecrets = ctx.runtime.opsSecrets;
+  const lti = readLtiConfig();
   const launchResult = attemptRequestValue(ctx.res, () =>
     buildLtiResourceLinkLaunch({
       id: record.id,
@@ -335,7 +360,10 @@ export async function handleRecordLtiRoute(
       consentRequired: !hasExportableUsePolicy(record),
     }, {
       userId: actor,
-      targetLinkUri: configuredLtiLaunchUrl(),
+      targetLinkUri: lti.launchUrl,
+      platformIss: lti.platformIssuer,
+      audience: lti.clientId,
+      deploymentId: lti.deploymentId,
       secret: opsSecrets.ltiSecret,
       privateKeyPem: keys?.privateKeyPem,
       kid: keys?.kid,
@@ -346,7 +374,7 @@ export async function handleRecordLtiRoute(
   const launch = launchResult.value;
   const state = randomUUID();
   const claims = launch.claims as Record<string, unknown>;
-  await registerPendingLtiLaunch(ctx.runtime, state, {
+  if (!await registerLaunch(ctx, state, {
     nonce: String(claims.nonce),
     issuer: String(claims.iss),
     audience: Array.isArray(claims.aud)
@@ -355,7 +383,7 @@ export async function handleRecordLtiRoute(
     deploymentId: String(
       claims["https://purl.imsglobal.org/spec/lti/claim/deployment_id"],
     ),
-  });
+  })) return "handled";
   sendJson(ctx.res, 200, {
     ...launch,
     state,

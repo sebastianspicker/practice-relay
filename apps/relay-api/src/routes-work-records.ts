@@ -50,13 +50,13 @@ async function addArtifact(ctx: RequestContext, recordId: string): Promise<void>
   if (!access) return;
   const body = await readJson<Partial<Artifact>>(ctx.req);
   const id = nonBlank(body.id) ? body.id.trim() : `artifact-${randomUUID()}`;
-  if (!validResourceId(id) || !nonBlank(body.name) || (body.representedSubjectIds !== undefined && (!Array.isArray(body.representedSubjectIds) || body.representedSubjectIds.some((item) => !nonBlank(item))))) {
-    sendProblem(ctx.res, 400, "Bad Request", "valid artifact id, name, and represented subject ids are required");
+  if (!validResourceId(id) || !nonBlank(body.name) || !Array.isArray(body.representedSubjectIds) || body.representedSubjectIds.length === 0 || body.representedSubjectIds.some((item) => !nonBlank(item))) {
+    sendProblem(ctx.res, 400, "Bad Request", "valid artifact id, name, and at least one represented subject id are required");
     return;
   }
   try {
     sendJson(ctx.res, 201, await executeRecordCommand(ctx, recordId, {
-      type: "add-artifact", artifact: { id, name: body.name.trim(), mediaType: body.mediaType, contentUrl: body.contentUrl, sha256: body.sha256, representedSubjectIds: body.representedSubjectIds ?? [], preservationRequired: body.preservationRequired ?? false },
+      type: "add-artifact", artifact: { id, name: body.name.trim(), mediaType: body.mediaType, contentUrl: body.contentUrl, sha256: body.sha256, representedSubjectIds: body.representedSubjectIds, preservationRequired: body.preservationRequired ?? false },
     }));
   } catch (error) { sendOperationError(ctx.res, error); }
 }

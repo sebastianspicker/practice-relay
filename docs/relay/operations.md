@@ -30,8 +30,13 @@ Use files for secrets and configured users.
 | `PRACTICE_RELAY_HOST` | API bind host | `127.0.0.1` |
 | `PORT` | API port, integer 1-65535 | `8787` |
 | `PRACTICE_RELAY_ALLOWED_HOSTS` | Comma-separated exact additional Host authorities | none |
+| `PRACTICE_RELAY_TRUSTED_PROXY` | IP address of the one proxy whose last `X-Forwarded-For` entry identifies the client for login limits | none |
 | `PRACTICE_RELAY_ALLOWED_ORIGINS` | Comma-separated exact browser origins | none |
 | `PRACTICE_RELAY_ALLOW_SYNTHETIC_AUTH` | Explicit local opt-in to seed users and development secrets | disabled |
+
+One network address, or one IPv6 `/64` network, may start 60 LTI launches in five
+minutes, and so may one account launching from a record. Each API process counts
+separately.
 
 ### Authentication and secrets
 
@@ -67,6 +72,9 @@ The secrets tree is intentionally excluded from documentation links.
 | `PRACTICE_RELAY_OBJECT_STORE` | `memory`, `fs`, or `s3` | `fs` |
 | `PRACTICE_RELAY_MEDIA` | Filesystem media root, or local lifecycle metadata root for single-process S3 | `data/media` under the process working directory |
 
+Startup and `/readyz` send a signed `HEAD` request to the bucket, so the S3
+credentials need permission to list it.
+
 S3 mode also requires `PRACTICE_RELAY_S3_ENDPOINT`,
 `PRACTICE_RELAY_S3_BUCKET`, `PRACTICE_RELAY_S3_ACCESS_KEY`, and
 `PRACTICE_RELAY_S3_SECRET_KEY`. The Compose entrypoint can populate the last two
@@ -76,6 +84,10 @@ from their `_FILE` counterparts. Optional controls are
 and media metadata in the private media root; preserve that directory with JSON
 record and S3 snapshots. PostgreSQL mode keeps authoritative lifecycle metadata
 in the database.
+
+The API does not start while the media root contains a file it does not know. The one
+exception is a regular file named `.DS_Store`, which macOS adds: it is logged and left
+in place. The migration scan accepts no exception.
 
 Transfer defaults are four active transfers per process, sixteen per deployment,
 and one upload per record. Controls are
@@ -98,11 +110,16 @@ release their staging and transfer admission before clients retry.
 | `PRACTICE_RELAY_LTI_PLATFORM_AUTH_URL` | Local platform authorization endpoint |
 | `PRACTICE_RELAY_LTI_PLATFORM_ISS` | Expected local platform issuer |
 | `PRACTICE_RELAY_LTI_CLIENT_ID` | Local tool client identifier |
+| `PRACTICE_RELAY_LTI_DEPLOYMENT_ID` | Registered deployment id; other deployments are rejected |
 | `PRACTICE_RELAY_LTI_CLIENT_SECRET` | Local client-credentials secret override |
 | `PRACTICE_RELAY_LTI_KEYS_DIR` | Directory containing persisted local RSA keys |
 | `PRACTICE_RELAY_LTI_GENERATE_RSA=1` | Generate missing local RSA keys in the configured directory |
 | `PRACTICE_RELAY_LTI_RSA_PRIVATE`, `PRACTICE_RELAY_LTI_RSA_PUBLIC` | Explicit PEM values instead of a key directory |
 | `PRACTICE_RELAY_LTI_KID` | Key identifier override |
+
+If a first start is killed while it generates RSA keys, later starts stop with an
+error that names the lock file. Make sure no other process is starting, delete
+`.practice-relay-lti-keys.lock` from the key directory, and start again.
 
 The campus-lab Compose file is the implemented example. These settings do not
 turn the simulator into a real LMS registration.

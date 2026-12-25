@@ -4,8 +4,11 @@ import {
   RO_CRATE_CONFORMS_TO,
   RO_CRATE_CONTEXT,
   RO_CRATE_METADATA_PATH,
+  WORK_RECORD_TERMS,
 } from "./package-constants.ts";
 import type { RoCrateMetadata, WorkRecordPackageManifest } from "./package-types.ts";
+
+const CONSENT_ENTITY_ID = "#release-decision-summary";
 
 /**
  * Build a RO-Crate 1.3-shaped JSON-LD graph from an work-record package manifest.
@@ -16,33 +19,49 @@ export function buildRoCrateMetadata(manifest: WorkRecordPackageManifest): RoCra
   const rootId = "./";
   const metadataId = RO_CRATE_METADATA_PATH;
 
-  const trackParts = manifest.tracks.map((t) => ({
-    "@id": `tracks/${t.id}`,
+  // Tracks, takes, and evidence are described, not embedded, so they are contextual entities.
+  const trackEntities = manifest.tracks.map((t) => ({
+    "@id": `#track-${encodeURIComponent(t.id)}`,
+    "@type": "CreativeWork",
+    name: t.label ?? t.id,
+    "workRecord:trackType": t.type,
+    "workRecord:trackId": t.id,
+    ...(t.ref && { "workRecord:ref": t.ref }),
   }));
 
-  const trackEntities = manifest.tracks.map((t) => {
-    const entity: Record<string, unknown> = {
-      "@id": `tracks/${t.id}`,
-      "@type": "File",
-      name: t.label ?? t.id,
-      encodingFormat: t.type,
-      "workRecord:trackType": t.type,
-      "workRecord:trackId": t.id,
-    };
-    if (t.ref) entity.path = t.ref;
-    return entity;
-  });
+  const takeEntities = manifest.takes.map((take) => ({
+    "@id": `#take-${encodeURIComponent(take.id)}`,
+    "@type": "CreativeWork",
+    name: take.label ?? take.id,
+    "workRecord:takeId": take.id,
+    ...(take.mediaPath && { "workRecord:ref": take.mediaPath }),
+    ...(take.contentType && { encodingFormat: take.contentType }),
+    ...(take.sha256 && { sha256: take.sha256 }),
+    ...(take.byteSize !== undefined && { contentSize: String(take.byteSize) }),
+  }));
 
-  const takeEntities = (manifest.takes ?? []).map((take) => {
-    const entity: Record<string, unknown> = {
-      "@id": `takes/${take.id}`,
-      "@type": "CreativeWork",
-      name: take.label ?? take.id,
-      "workRecord:takeId": take.id,
-    };
-    if (take.mediaPath) entity.path = take.mediaPath;
-    return entity;
-  });
+  const artifactEntities = manifest.artifacts.map((artifact) => ({
+    "@id": `#artifact-${encodeURIComponent(artifact.id)}`,
+    "@type": "CreativeWork",
+    name: artifact.name,
+    "workRecord:artifactId": artifact.id,
+    ...(artifact.mediaType && { encodingFormat: artifact.mediaType }),
+    ...(artifact.contentUrl && { contentUrl: artifact.contentUrl }),
+    ...(artifact.sha256 && { sha256: artifact.sha256 }),
+  }));
+
+  const consentEntity = {
+    "@id": CONSENT_ENTITY_ID,
+    "@type": "CreativeWork",
+    name: "Release decision summary",
+    "workRecord:allTagged": manifest.consentSummary.allTagged,
+    "workRecord:purposes": [...manifest.consentSummary.purposes],
+    "workRecord:exportFiltered": manifest.consentSummary.exportFiltered,
+  };
+  const describedEntities = [consentEntity, ...trackEntities, ...takeEntities, ...artifactEntities];
+  const packageFileEntities = manifest.files
+    .filter((file) => file.path !== RO_CRATE_METADATA_PATH)
+    .map((file) => packageFileEntity(file));
 
   const rootDataset: Record<string, unknown> = {
     "@id": rootId,
@@ -50,20 +69,15 @@ export function buildRoCrateMetadata(manifest: WorkRecordPackageManifest): RoCra
     name: manifest.title,
     identifier: manifest.workRecordId,
     datePublished: manifest.createdAt,
-    hasPart: [
-      ...trackParts,
-      ...takeEntities.map((t) => ({ "@id": t["@id"] as string })),
-      ...manifest.files.map((file) => ({ "@id": file.path })),
-    ],
+    description: "Handoff package for one WorkRecord: inventory, references, and integrity hashes.",
+    hasPart: packageFileEntities.map((file) => ({ "@id": file["@id"] })),
+    mentions: describedEntities.map((entity) => ({ "@id": entity["@id"] })),
     // work-record package domain-profile identity on the crate root (machine-actionable).
     "workRecord:profile": manifest.profile,
     "workRecord:workRecordId": manifest.workRecordId,
     "workRecord:preferredTakeId": manifest.preferredTakeId,
-    "workRecord:consentSummary": {
-      allTagged: manifest.consentSummary.allTagged,
-      purposes: [...manifest.consentSummary.purposes],
-      exportFiltered: manifest.consentSummary.exportFiltered,
-    },
+    ...(manifest.revision !== undefined && { "workRecord:revision": manifest.revision }),
+    "workRecord:consentSummary": { "@id": CONSENT_ENTITY_ID },
     "workRecord:trackTypes": manifest.tracks.map((t) => t.type),
     "workRecord:musicxmlRef": manifest.musicxmlRef,
     "workRecord:mveiRef": manifest.mveiRef,
@@ -76,18 +90,13 @@ export function buildRoCrateMetadata(manifest: WorkRecordPackageManifest): RoCra
     about: { "@id": rootId },
   };
 
-  const packageFileEntities = manifest.files
-    .filter((file) => file.path !== RO_CRATE_METADATA_PATH)
-    .map((file) => packageFileEntity(file));
-
   return {
-    "@context": RO_CRATE_CONTEXT,
+    "@context": [RO_CRATE_CONTEXT, WORK_RECORD_TERMS],
     "@graph": [
       metadataDescriptor,
       rootDataset,
       ...packageFileEntities,
-      ...trackEntities,
-      ...takeEntities,
+      ...describedEntities,
     ],
   };
 }
@@ -106,7 +115,8 @@ export function validateRoCrateMetadata(crate: unknown): {
   const c = crate as Record<string, unknown>;
   const problems: string[] = [];
 
-  if (c["@context"] !== RO_CRATE_CONTEXT) problems.push(`@context must be ${RO_CRATE_CONTEXT}`);
+  const context = Array.isArray(c["@context"]) ? c["@context"][0] : c["@context"];
+  if (context !== RO_CRATE_CONTEXT) problems.push(`@context must be ${RO_CRATE_CONTEXT}`);
   problems.push(...roCrateGraphErrors(c["@graph"]));
 
   if (problems.length) return { ok: false, errors: problems.join("; ") };
@@ -128,8 +138,7 @@ function roCrateDescriptorErrors(descriptor: Record<string, unknown> | undefined
 /** Validate the root entity's required work-record profile fields. */
 function roCrateRootErrors(root: Record<string, unknown> | undefined): string[] {
   if (!root) return ['missing root Data Entity @id "./"'];
-  const consent = root["workRecord:consentSummary"] as { purposes?: unknown } | undefined;
-  return [typeof root["workRecord:workRecordId"] === "string" ? null : "root missing workRecord:workRecordId", typeof root["workRecord:profile"] === "string" ? null : "root missing workRecord:profile", Array.isArray(root["workRecord:trackTypes"]) ? null : "root missing workRecord:trackTypes array", consent && Array.isArray(consent.purposes) ? null : "root missing workRecord:consentSummary.purposes"].filter((error): error is string => error !== null);
+  return [typeof root["workRecord:workRecordId"] === "string" ? null : "root missing workRecord:workRecordId", typeof root["workRecord:profile"] === "string" ? null : "root missing workRecord:profile", Array.isArray(root["workRecord:trackTypes"]) ? null : "root missing workRecord:trackTypes array"].filter((error): error is string => error !== null);
 }
 
 /** Validate RO-Crate graph presence plus descriptor/root entities. */
@@ -140,7 +149,13 @@ function roCrateGraphErrors(value: unknown): string[] {
   const graph = value as Record<string, unknown>[];
   const descriptor = graph.find((node) => node["@id"] === RO_CRATE_METADATA_PATH);
   const root = graph.find((node) => node["@id"] === "./");
-  return [...roCrateDescriptorErrors(descriptor), ...roCrateRootErrors(root)];
+  const consentId = (root?.["workRecord:consentSummary"] as { "@id"?: unknown } | undefined)?.["@id"];
+  const consent = graph.find((node) => node["@id"] === consentId);
+  return [
+    ...roCrateDescriptorErrors(descriptor),
+    ...roCrateRootErrors(root),
+    ...(Array.isArray(consent?.["workRecord:purposes"]) ? [] : ["missing release decision summary with workRecord:purposes"]),
+  ];
 }
 
 /** Describe a manifest-listed package file in the RO-Crate graph. */

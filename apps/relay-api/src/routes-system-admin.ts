@@ -5,6 +5,7 @@ import {
   sendProblem,
 } from "./api-http.ts";
 import { requireOpsAdmin } from "./access.ts";
+import { INTERNAL_ERROR_DETAIL, logUnclassifiedError } from "./request-errors.ts";
 import type { RequestContext, RouteResult } from "./request-context.ts";
 import {
   backupPathForId,
@@ -87,6 +88,12 @@ export async function handleSystemRestoreRoute(
     const manifest = await durable.restoreFromBackup(backupPath);
     sendJson(res, 200, { ok: true, manifest: publicBackup(manifest) });
   } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (typeof code === "string" && code !== "ENOENT") {
+      logUnclassifiedError(res, err);
+      sendProblem(res, 500, "Internal Server Error", INTERNAL_ERROR_DETAIL);
+      return "handled";
+    }
     // Filesystem and manifest errors carry absolute host paths; publicBackup hides those too.
     const detail = err instanceof Error && !err.message.includes("/") ? err.message : "backup not found or not restorable";
     sendProblem(res, 400, "Bad Request", detail);

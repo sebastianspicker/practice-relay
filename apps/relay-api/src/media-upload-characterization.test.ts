@@ -30,7 +30,7 @@ type Harness = {
 
 async function harness(
   t: TestContext,
-  options: { limits?: Partial<MediaStoreLimits>; failMutation?: boolean; loseLease?: boolean } = {},
+  options: { limits?: Partial<MediaStoreLimits>; failMutation?: boolean; failAfterCommit?: boolean; loseLease?: boolean } = {},
 ): Promise<Harness> {
   const dir = realpathSync(mkdtempSync(path.join(realpathSync(tmpdir()), "relay-upload-")));
   const base = createMemoryMediaStore({ stagingRoot: path.join(dir, "staging"), limits: options.limits });
@@ -52,7 +52,9 @@ async function harness(
   await memory.create(addMember(createEmptyRecord(recordId, "Upload"), { userId: "teacher-1", role: "faculty" }));
   const recordStore: RecordStoreAdapter = options.failMutation
     ? { ...memory, mutate: async () => { throw new Error("simulated record store failure"); } }
-    : memory;
+    : options.failAfterCommit
+      ? { ...memory, mutate: async (...args) => { await memory.mutate(...args); throw new Error("journal replay pending"); } }
+      : memory;
   const runtime = createApiRuntime({ recordStore, mediaStore: media });
   const session = await runtime.auth.login("teacher-1", "teach");
   assert.ok(session);
@@ -131,4 +133,48 @@ test("a lost upload lease returns 409 without touching the record", async (t) =>
   assert.equal(response.json.title, "Conflict");
   assert.equal(await h.media.totalBytesAll(), 0);
   assert.deepEqual((await h.recordStore.get(recordId))?.takes, []);
+});
+
+test("a take whose recording is evidence cannot be replaced, and an unreferenced one can", async (t) => {
+  const h = await harness(t);
+  const first = (await h.upload(Buffer.from("first"))).json.media as { storageKey: string };
+  await h.recordStore.mutate(recordId, (record) => ({
+    ...record,
+    representedSubjects: [{ id: "dancer", label: "Dancer", type: "Person" }],
+    artifacts: [{ id: "a", name: "Recording", contentUrl: `https://relay.example/media/${first.storageKey}`, representedSubjectIds: ["dancer"], preservationRequired: false }],
+  }));
+  const refused = await h.upload(Buffer.from("second"));
+  assert.equal(refused.status, 409);
+  assert.match(String(refused.json.detail), /referenced as evidence/);
+  assert.equal((await h.recordStore.get(recordId))?.takes[0]?.storageKey, first.storageKey);
+  assert.deepEqual((await h.media.listForRecord(recordId)).map((meta) => meta.storageKey), [first.storageKey]);
+  const { sha256 } = (await h.recordStore.get(recordId))!.takes[0]!;
+  const elsewhere = "https://archive.example/1";
+  for (const reference of [
+    { contentUrl: `/media/${first.storageKey}#t=12,20` },
+    { contentUrl: `/media/${first.storageKey}?download=1` },
+    { contentUrl: `/media/${encodeURIComponent(first.storageKey)}` },
+    { contentUrl: `media://${first.storageKey}` },
+    { contentUrl: elsewhere, sha256: sha256!.toUpperCase() },
+  ]) {
+    await h.recordStore.mutate(recordId, (record) => ({ ...record, artifacts: [{ id: "a", name: "Recording", representedSubjectIds: ["dancer"], preservationRequired: false, ...reference }] }));
+    assert.equal((await h.upload(Buffer.from("second"))).status, 409, JSON.stringify(reference));
+  }
+  await h.recordStore.mutate(recordId, (record) => ({ ...record, artifacts: [{ id: "a", name: "Other", contentUrl: "/media/%zz", representedSubjectIds: ["dancer"] }] }));
+  assert.equal((await h.upload(Buffer.from("second"))).status, 200);
+});
+
+test("an empty upload is rejected and leaves nothing behind", async (t) => {
+  const h = await harness(t);
+  assert.equal((await h.upload(Buffer.alloc(0))).status, 400);
+  assert.equal(await h.media.totalBytesAll(), 0);
+});
+
+test("bytes stay when the store committed the take before reporting a failure", async (t) => {
+  const h = await harness(t, { failAfterCommit: true });
+  assert.equal((await h.upload(Buffer.from("motif"))).status, 503);
+  const key = (await h.recordStore.get(recordId))?.takes[0]?.storageKey;
+  assert.equal(key, h.reservations[0]!.storageKey);
+  await h.media.recover({ isReferenced: async () => true, now: new Date(Date.now() + 3_600_000) });
+  assert.ok(await h.media.stageDownload(key!).then(async (staged) => { await staged?.cleanup(); return staged; }));
 });

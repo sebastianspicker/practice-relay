@@ -138,7 +138,7 @@ function inspectPair(keysDir) {
   const publicStat = lstatOrMissing(publicPath);
   if (!privateStat && !publicStat) return { state: "empty", privatePath, publicPath };
   if (!privateStat || !publicStat) {
-    throw keyError("ERR_LTI_KEY_PARTIAL", "LTI key directory has a partial key pair");
+    throw keyError("ERR_LTI_KEY_PARTIAL", `LTI key directory ${keysDir} has a partial key pair. Restore the missing file, or delete ${PRIVATE_NAME} and ${PUBLIC_NAME} to generate a new pair`);
   }
   return { state: "complete", privatePath, publicPath, privateStat, publicStat };
 }
@@ -277,7 +277,7 @@ function acquireLock(keysDir) {
     closeQuietly(lock?.descriptor);
     retryOwnedCleanup(lock);
     if (error?.code === "EEXIST") {
-      throw keyError("ERR_LTI_KEYGEN_BUSY", "LTI key generation is already in progress");
+      throw keyError("ERR_LTI_KEYGEN_BUSY", `LTI key generation is already in progress. If no other process is starting, an earlier start was interrupted: delete ${lockPath} and start again`);
     }
     throw keyError("ERR_LTI_KEYGEN_PUBLISH", "Unable to create LTI key generation lock");
   }

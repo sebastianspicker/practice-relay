@@ -81,6 +81,12 @@ function recoverable(error, pending) {
   return failure;
 }
 
+/** The same phrase is evidence already; its name and people cannot change, so say which ones to use. */
+function alreadyStored(record, artifact) {
+  const people = (artifact.representedSubjectIds ?? []).map((id) => record.representedSubjects?.find((subject) => subject.id === id)?.label ?? id);
+  return Object.assign(new Error(`This exact phrase is already evidence as “${artifact.name}” for ${people.join(", ")}. Use that file name and select the same people.`), { conflict: true });
+}
+
 /** Compare subject links without making their input order significant. */
 function sameSubjectIds(left = [], right = []) {
   return left.length === right.length
@@ -166,11 +172,10 @@ export async function attachMovement(controller, { document, subjectIds, filenam
     pending.stage = "artifact";
     let artifact = (record.artifacts ?? []).find((item) => item.id === artifactId);
     if (artifact) {
-      if (artifact.sha256 !== hash || artifact.contentUrl !== contentUrl
-        || artifact.name !== name
-        || !sameSubjectIds(artifact.representedSubjectIds, subjects)) {
+      if (artifact.sha256 !== hash || artifact.contentUrl !== contentUrl) {
         throw new Error("The existing movement artifact conflicts with this immutable document version.");
       }
+      if (artifact.name !== name || !sameSubjectIds(artifact.representedSubjectIds, subjects)) throw alreadyStored(record, artifact);
     } else {
       record = await controller.request(recordPath(record.id, "/artifacts"), {
         body: {
@@ -189,14 +194,17 @@ export async function attachMovement(controller, { document, subjectIds, filenam
     }
 
     pending.stage = "track";
-    const track = (record.tracks ?? []).find((item) => item.id === trackId);
-    if (track) {
-      if (track.type !== "movement_notation" || track.ref !== contentUrl || track.label !== name) {
-        throw new Error("The existing MvEI track conflicts with this immutable document version.");
-      }
-    } else {
+    const tracks = record.tracks ?? [];
+    const track = tracks.find((item) => item.id === trackId);
+    if (track && (track.type !== "movement_notation" || track.ref !== contentUrl || track.label !== name)) {
+      throw new Error("The existing MvEI track conflicts with this immutable document version.");
+    }
+    // The newest notation track is the current phrase, so returning to an earlier version adds a track.
+    const newest = tracks.findLast((item) => item.type === "movement_notation");
+    if (newest?.ref !== contentUrl) {
+      const attachedTrackId = track ? `${trackId}-${tracks.length}` : trackId;
       record = await controller.request(recordPath(record.id, "/mvei"), {
-        body: { id: trackId, ref: contentUrl, label: name },
+        body: { id: attachedTrackId, ref: contentUrl, label: name },
         headers: revisionHeaders(record),
       });
     }

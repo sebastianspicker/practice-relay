@@ -5,7 +5,8 @@
  *
  * Requires the `playwright-core` dependency and a Chromium-family browser. The
  * default channel is the locally installed Google Chrome; override it with
- * `PRACTICE_RELAY_SCREENSHOT_CHANNEL` or `PRACTICE_RELAY_SCREENSHOT_EXECUTABLE`.
+ * `PRACTICE_RELAY_SCREENSHOT_CHANNEL` or `PRACTICE_RELAY_SCREENSHOT_EXECUTABLE`,
+ * and pass extra browser flags in `PRACTICE_RELAY_SCREENSHOT_ARGS`.
  */
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -19,33 +20,36 @@ const movementRoot = join(repoRoot, "packages", "movement");
 const relayWebRoot = join(repoRoot, "apps", "relay-web", "src");
 const schemaSiteRoot = join(repoRoot, "apps", "movement-schema-site");
 const workbenchRoot = join(repoRoot, "apps", "movement-workbench", "src");
-const movementMount = { urlPrefix: "/packages/movement/", root: movementRoot };
+const packageMounts = [
+  { urlPrefix: "/packages/movement/", root: movementRoot },
+  { urlPrefix: "/packages/design/", root: join(repoRoot, "packages", "design") },
+];
 
 /** Browser surfaces captured for the documentation tour, in tour order. */
 export const SURFACES = [
   {
-    name: "relay-web-movement",
-    label: "Practice Relay workspace",
+    name: "relay-web-handoff",
+    label: "Practice Relay handoff",
     port: 5273,
     root: relayWebRoot,
-    mounts: [movementMount],
+    mounts: packageMounts,
     path: "/?demo=1",
   },
   {
-    name: "relay-web-handoff",
-    label: "Practice Relay handoff review",
+    name: "relay-web-movement",
+    label: "Practice Relay movement phrase",
     port: 5274,
     root: relayWebRoot,
-    mounts: [movementMount],
+    mounts: packageMounts,
     path: "/?demo=1",
-    prepare: (page) => page.click('[data-tab="handoff"]'),
+    prepare: (page) => page.click('[data-tab="movement"]'),
   },
   {
     name: "mvei-workbench",
     label: "MvEI Workbench",
     port: 5275,
     root: workbenchRoot,
-    mounts: [movementMount],
+    mounts: packageMounts,
     path: "/",
     fullPage: true,
   },
@@ -54,7 +58,7 @@ export const SURFACES = [
     label: "MvEI schema site",
     port: 5276,
     root: schemaSiteRoot,
-    mounts: [{ urlPrefix: "/packages/movement/", root: movementRoot }],
+    mounts: packageMounts,
     path: "/",
     fullPage: true,
   },
@@ -69,9 +73,8 @@ async function releaseVersion() {
 async function launchBrowser() {
   const executablePath = process.env.PRACTICE_RELAY_SCREENSHOT_EXECUTABLE;
   const channel = process.env.PRACTICE_RELAY_SCREENSHOT_CHANNEL ?? "chrome";
-  return chromium.launch(
-    executablePath ? { executablePath, headless: true } : { channel, headless: true },
-  );
+  const args = process.env.PRACTICE_RELAY_SCREENSHOT_ARGS?.split(" ").filter(Boolean) ?? [];
+  return chromium.launch(executablePath ? { executablePath, args, headless: true } : { channel, args, headless: true });
 }
 
 /** Capture one served surface to a PNG path. */

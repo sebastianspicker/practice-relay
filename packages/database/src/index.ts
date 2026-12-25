@@ -69,6 +69,10 @@ export function createDatabase(options: CreateDatabaseOptions): Database {
     async transaction<Result>(fn: (database: Database) => Promise<Result>): Promise<Result> {
       const client = await pool.connect();
       let broken: Error | undefined;
+      // The pool's listener covers idle clients only; a checked-out client that loses its
+      // connection between queries would otherwise crash the process.
+      const onError = (error: Error): void => { broken = error; };
+      client.on("error", onError);
       try {
         await client.query("BEGIN");
         const base = queryAdapter(client);
@@ -89,6 +93,7 @@ export function createDatabase(options: CreateDatabaseOptions): Database {
         throw error;
       } finally {
         client.release(broken);
+        client.off("error", onError);
       }
     },
     async close() {
@@ -122,10 +127,11 @@ export async function migrateDatabase(
     seen.add(migration.id);
   }
   await database.transaction(async (tx) => {
-    await tx.query(MIGRATION_TABLE_SQL);
+    // Locked before the ledger table is created, so two first runs cannot race on it.
     await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
       `practice-relay:migrate:${component}`,
     ]);
+    await tx.query(MIGRATION_TABLE_SQL);
     for (const migration of migrations) {
       const applied = await tx.query<{ migration_id: string }>(
         "SELECT migration_id FROM practice_relay_migrations WHERE component = $1 AND migration_id = $2",

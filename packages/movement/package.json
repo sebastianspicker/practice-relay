@@ -62,6 +62,16 @@
       "import": "./browser/transforms.mjs",
       "default": "./browser/transforms.mjs"
     },
+    "./browser/phrase-editor": {
+      "types": "./browser/phrase-editor.d.mts",
+      "import": "./browser/phrase-editor.mjs",
+      "default": "./browser/phrase-editor.mjs"
+    },
+    "./browser/teaching-view": {
+      "types": "./browser/teaching-view.d.mts",
+      "import": "./browser/teaching-view.mjs",
+      "default": "./browser/teaching-view.mjs"
+    },
     "./browser/authoring": {
       "types": "./browser/authoring.d.mts",
       "import": "./browser/authoring.mjs",

@@ -12,7 +12,7 @@ responsible for their own records. Practice Relay addresses the handoff between
 them, not the work they create.
 
 The 0.4 alpha ships performing-arts, design-studio, and field-study profile
-fixtures. These exercise the contract shape; they are not evidence of external
+definitions. These exercise the contract shape; they are not evidence of external
 adoption or completed pilots.
 
 ## Who it is for

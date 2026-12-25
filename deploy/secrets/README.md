@@ -25,6 +25,7 @@ deploy/secrets/
 ```bash
 mkdir -p deploy/secrets/local
 cp deploy/secrets/example/* deploy/secrets/local/
+chmod 600 deploy/secrets/local/*
 ```
 
 Replace every copied placeholder before starting either Compose file. Use
@@ -56,8 +57,7 @@ credential.
 
 The API trims mounted secret values. Health and readiness expose a boolean
 secret-readiness check, not secret sources or values. Private-file readers reject
-regular files with group or other permission bits; symlinked container secret
-mounts are accepted. Ownership, mount permissions, and access to the containing
+files with group or other permission bits, symbolic links, and hard links. Ownership, mount permissions, and access to the containing
 directory remain the operator's responsibility.
 
 `deploy/docker-entrypoint-practice-relay-api.sh` maps mounted auth, LTI, and S3

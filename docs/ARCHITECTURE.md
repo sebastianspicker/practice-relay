@@ -45,8 +45,8 @@ flowchart LR
 ```
 
 `relay-api` is the only process that owns state. `relay-web` is a static page
-that calls the API with `fetch`; without an API it falls back to a labelled,
-no-write synthetic record (this is what the GitHub Pages demo runs). The
+that calls the API with `fetch`; without an API it offers a labelled,
+no-write demo (this is what the GitHub Pages demo runs). The
 simulator is a local LMS stand-in that drives the API's LTI routes. The three
 MvEI surfaces never call the API: the Workbench and schema site are static pages
 served by small dev servers, and the toolkit is a set of Node CLIs.
@@ -192,7 +192,9 @@ sequenceDiagram
   participant api as relay-api
   participant pol as work-record policy
   participant ho as handoff
-  U->>web: Choose purpose + destination, export
+  U->>web: Choose purpose + recipient
+  web-->>U: Verdict from the loaded record
+  U->>web: Create handoff description
   web->>api: POST /work-records/{id}/exports
   api->>api: requireMutationAccess(id, "export")
   api->>pol: evaluateExport(record, purpose, destination)
@@ -207,16 +209,18 @@ sequenceDiagram
   web-->>U: Show result or the blocking reasons
 ```
 
-The decision in step 5 comes from the recorded use policies of each represented
+The verdict in step 2 is computed in the browser from the loaded record, so missing
+permissions are visible before anything is requested. The decision in step 7 comes from the recorded use policies of each represented
 subject; it fails closed. Only the artifacts the decision includes reach the
-RO-Crate (step 6). A denial is not an error: the 422 body carries the reasons, and
-the web shows them instead of a package. In demo mode the web skips steps 2–8 and
+RO-Crate (step 8). A denial is not an error: the 422 body carries the reasons, and
+the web shows them instead of a package. In demo mode the web skips steps 4–10 and
 runs `simulateEvidenceExport` locally. The full record package (manifest, hashes,
 ZIP) is a separate route, `POST /work-records/{id}/export`, served by
 `packageExport` with `requireConsent: true`.
 
 Where in the code:
 
+- [apps/relay-web/src/data/permissions.mjs](../apps/relay-web/src/data/permissions.mjs): `assessHandoff`, the browser verdict
 - [apps/relay-web/src/studio/handoff.mjs](../apps/relay-web/src/studio/handoff.mjs): the handoff panel
 - [apps/relay-web/src/data/studio-operations.mjs](../apps/relay-web/src/data/studio-operations.mjs): `exportEvidence`
 - [apps/relay-api/src/routes-work-records.ts](../apps/relay-api/src/routes-work-records.ts): `exportRecord`
@@ -482,6 +486,7 @@ In the order a newcomer would read it:
 | [apps/relay-web/src](../apps/relay-web/src) | Static workspace: `practice-relay-app.mjs` wires the UI, `data/` talks to the API, `studio/` holds panels |
 | [apps/lti-simulator](../apps/lti-simulator) | Local LMS stand-in |
 | [packages/movement](../packages/movement), [packages/movement-toolkit](../packages/movement-toolkit) | MvEI contracts and Node CLIs |
+| [packages/design](../packages/design) | Shared look: tokens, base styles, fonts, marks |
 | [apps/movement-workbench](../apps/movement-workbench), [apps/movement-schema-site](../apps/movement-schema-site) | MvEI authoring and reference pages |
 | [scripts](../scripts) | Repository-wide gates and docs/demo tooling |
 | [deploy](../deploy) | Single-host lab deployment notes |

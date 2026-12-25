@@ -7,6 +7,7 @@ import type {
   RuntimeStateOptions,
 } from "./types.js";
 import {
+  LtiCapacityError,
   DEFAULT_LTI_TTL_MS,
   DEFAULT_MAX_PENDING_LTI,
   MAX_TRACKED_LOGIN_KEYS,
@@ -104,13 +105,8 @@ export function createMemoryRuntimeState(options: RuntimeStateOptions = {}): Run
       const ttlMs = boundedInteger(options?.ttlMs, DEFAULT_LTI_TTL_MS, "ttlMs");
       const maxPending = boundedInteger(options?.maxPending, DEFAULT_MAX_PENDING_LTI, "maxPending");
       for (const [key, pending] of launches) if (pending.expiresAt <= now) launches.delete(key);
-      if (!launches.has(state)) {
-        while (launches.size >= maxPending) {
-          const oldest = launches.keys().next().value as string | undefined;
-          if (oldest === undefined) break;
-          launches.delete(oldest);
-        }
-      }
+      // Rejecting the newcomer keeps launches that already started valid during a flood.
+      if (!launches.has(state) && launches.size >= maxPending) throw new LtiCapacityError();
       const pending = { ...launch, expiresAt: now + ttlMs };
       launches.delete(state);
       launches.set(state, pending);

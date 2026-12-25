@@ -250,7 +250,7 @@ import * as labanwriter from "@practice-relay/movement-toolkit/labanwriter-impor
 import * as reader from "@practice-relay/movement-toolkit/reference-reader";
 import * as validator from "@practice-relay/movement-toolkit/validator";
 `;
-  writeFileSync(typeProbe, `${imports}\nvoid [movement, glyphs, toolkit, capture, engraver, labanwriter, reader, validator];\n`, "utf8");
+  writeFileSync(typeProbe, `${imports}\nvoid [movement, glyphs, toolkit, capture, engraver, labanwriter, reader, validator];\nconst summary: reader.MotifSummary = reader.summarizeMotif(reader.loadMotifDocument("{}"));\nvoid [reader.formatMotifSummary(summary), reader.readMotifSummaryText("{}")];\n`, "utf8");
   writeFileSync(
     join(consumerDirectory, "tsconfig.json"),
     `${JSON.stringify(

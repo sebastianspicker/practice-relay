@@ -1,37 +1,49 @@
-/** Bounded Motif phrase editor; state stays in memory until explicitly exported. */
+/** Motif phrase editor shared by browser apps; state stays in memory until the host saves it. */
 import {
   appendMotifItem, createMotifHistory, loadMotif, moveMotifItem,
   parseTimeAnchor, removeMotifItem, updateMotifItem,
-} from "@practice-relay/movement/browser/authoring";
-import { MOTIF_SYMBOL_IDS } from "@practice-relay/movement/browser/vocabulary";
-import { mountMovementTools } from "./movement-tools.mjs";
+} from "./authoring.mjs";
+import { mountPhraseTools } from "./phrase-tools.mjs";
+import { MOTIF_SYMBOL_IDS, symbolLabel } from "./vocabulary.mjs";
+
+const seconds = (tMs) => String(Number((tMs / 1000).toFixed(6)));
+
+/** Read seconds with a point or comma; the document keeps milliseconds. */
+export function secondsToAnchor(value) {
+  const text = String(value).trim().replace(",", ".");
+  if (!text) return undefined;
+  if (!/^-?\d+(?:\.\d+)?$/u.test(text)) throw new Error("Enter the time in seconds, for example 4.2, or leave it empty.");
+  return parseTimeAnchor(String(Number((Number(text) * 1000).toFixed(3))));
+}
 
 /** Mount a keyboard-accessible editor and return its isolated document lifecycle. */
-export function mountMovementEditor(host, options) {
+export function mountPhraseEditor(host, options) {
   const history = createMotifHistory(options.document);
   let selected = history.get().items.length > 1 ? 1 : 0;
   let invalid = null;
   let destroyed = false;
+  let typing = false;
   let tools;
-  host.classList.add("movement-editor");
-  host.innerHTML = `<header class="motif-heading"><div><h2>Motif phrase</h2><p>Movement symbols in order, each with a time anchor in milliseconds.</p></div><span class="motif-completeness tape"></span></header>
-    <div class="motif-sequence"><ol class="motif-items" aria-label="Motif phrase items"></ol><div class="motif-ruler" aria-hidden="true"><span class="ruler-start">0 s</span><span class="ruler-end"></span></div></div>
-    <div class="motif-properties"><section class="motif-item-properties"><h3>Selected item</h3><label><span>Symbol</span><select data-field="symbol"></select></label><label><span>Time anchor</span><span class="motif-anchor"><input data-field="time" type="text" inputmode="decimal" aria-label="Time anchor in milliseconds" placeholder="Not set"><span aria-hidden="true">ms</span></span></label><p class="motif-selection-empty" hidden>Select or add a symbol to begin.</p></section><section><h3>Document</h3><label class="motif-document-label"><span>Completeness</span><select data-field="completeness"><option value="sketch">Sketch</option><option value="partial">Partial</option><option value="complete">Complete</option></select></label><p class="motif-help">Partial documents can be valid.</p></section></div>
-    <p class="motif-validation" role="status" aria-live="polite"></p><div class="motif-tools-host"></div>`;
+  host.classList.add("phrase-editor");
+  host.innerHTML = `<h2>Motif phrase</h2>
+    <div class="motif-actions-host"></div>
+    <div class="motif-sequence"><ol class="motif-items" aria-label="Symbols in order"></ol><div class="motif-ruler" aria-hidden="true"><span class="ruler-start"></span><span class="ruler-end"></span></div></div>
+    <div class="motif-properties"><label>Selected symbol<select data-field="symbol"></select></label><label>Starts at (seconds)<input data-field="time" type="text" inputmode="decimal" placeholder="Not set" aria-describedby="motif-validation"></label><label>How complete is the phrase?<select data-field="completeness"><option value="sketch">Sketch</option><option value="partial">Partial</option><option value="complete">Complete</option></select></label></div>
+    <p id="motif-validation" class="motif-validation" role="status"></p>
+    <div class="motif-tools-host"></div>`;
   const query = (selector) => host.querySelector(selector);
   const symbol = query('[data-field="symbol"]');
   const time = query('[data-field="time"]');
   const completeness = query('[data-field="completeness"]');
   MOTIF_SYMBOL_IDS.forEach((id) => {
     const option = host.ownerDocument.createElement("option");
-    option.value = id; option.textContent = id.replaceAll("_", " "); symbol.append(option);
+    option.value = id; option.textContent = symbolLabel(id); symbol.append(option);
   });
 
   function status(error) {
     invalid = error;
-    const document = history.get();
     const errors = error ? [error.message] : [];
-    const message = error ? error.message : `Valid ${document.completeness} document`;
+    const message = error ? error.message : "";
     query(".motif-validation").textContent = message;
     query(".motif-validation").classList.toggle("is-error", !!error);
     time.setAttribute("aria-invalid", String(!!error));
@@ -53,7 +65,7 @@ export function mountMovementEditor(host, options) {
       const button = host.ownerDocument.createElement("button");
       button.type = "button"; button.className = "motif-tile";
       button.setAttribute("aria-pressed", String(index === selected));
-      const parts = [String(order + 1).padStart(2, "0"), item.symbol.replaceAll("_", " "), item.timeAnchor?.tMs === undefined ? "No time anchor" : `${item.timeAnchor.tMs} ms`];
+      const parts = [String(order + 1), symbolLabel(item.symbol), item.timeAnchor?.tMs === undefined ? "No time" : `${seconds(item.timeAnchor.tMs)} s`];
       parts.forEach((text) => { const span = host.ownerDocument.createElement("span"); span.textContent = text; button.append(span); });
       button.addEventListener("click", () => {
         if (invalid) { time.focus(); return; }
@@ -64,7 +76,7 @@ export function mountMovementEditor(host, options) {
     });
     if (!ordered.length) {
       const empty = host.ownerDocument.createElement("li");
-      empty.className = "motif-empty"; empty.textContent = "Your phrase is empty. Add a symbol in Document tools."; list.append(empty);
+      empty.className = "motif-empty"; empty.textContent = "The phrase is empty. Add a symbol to begin."; list.append(empty);
     }
     renderRuler(ordered);
   }
@@ -78,12 +90,12 @@ export function mountMovementEditor(host, options) {
     const start = Math.min(0, ...times);
     const end = Math.max(0, ...times);
     ruler.hidden = !anchored.length;
-    query(".ruler-start").textContent = `${(start / 1000).toLocaleString("en-GB", { maximumFractionDigits: 2 })} s`;
-    query(".ruler-end").textContent = `${(end / 1000).toLocaleString("en-GB", { maximumFractionDigits: 2 })} s`;
+    query(".ruler-start").textContent = `${seconds(start)} s`;
+    query(".ruler-end").textContent = `${seconds(end)} s`;
     for (const { item, index, order } of anchored) {
       const tick = host.ownerDocument.createElement("span");
       tick.className = "ruler-tick";
-      tick.textContent = String(order + 1).padStart(2, "0");
+      tick.textContent = String(order + 1);
       tick.style.setProperty("--at", `${end > start ? ((item.timeAnchor.tMs - start) / (end - start)) * 100 : 0}%`);
       if (index === selected) tick.dataset.selected = "";
       ruler.append(tick);
@@ -93,16 +105,14 @@ export function mountMovementEditor(host, options) {
   function queryAllTiles() { return host.querySelectorAll(".motif-tile"); }
 
   function render() {
+    typing = false;
     const document = history.get();
     if (!document.items[selected]) selected = Math.max(0, document.items.length - 1);
     const item = document.items[selected];
     renderItems(document);
-    const prefix = Object.assign(host.ownerDocument.createElement("span"), { className: "visually-hidden", textContent: "Completeness: " });
-    query(".motif-completeness").replaceChildren(prefix, document.completeness);
     symbol.disabled = !item; time.disabled = !item;
-    symbol.value = item?.symbol ?? ""; time.value = item?.timeAnchor?.tMs ?? "";
+    symbol.value = item?.symbol ?? ""; time.value = item?.timeAnchor?.tMs === undefined ? "" : seconds(item.timeAnchor.tMs);
     completeness.value = document.completeness;
-    query(".motif-selection-empty").hidden = !!item;
     tools.refresh(document, { selected, canUndo: history.canUndo(), canRedo: history.canRedo() });
     status(null);
   }
@@ -116,13 +126,16 @@ export function mountMovementEditor(host, options) {
     if (invalid) { symbol.value = history.get().items[selected]?.symbol ?? ""; time.focus(); return; }
     commit((document) => updateMotifItem(document, selected, { symbol: symbol.value }));
   });
+  time.addEventListener("blur", () => { typing = false; });
   time.addEventListener("input", () => {
     try {
-      const tMs = parseTimeAnchor(time.value);
+      const tMs = secondsToAnchor(time.value);
       const document = history.get();
       const anchor = { ...document.items[selected].timeAnchor };
       if (tMs === undefined) delete anchor.tMs; else anchor.tMs = tMs;
-      history.push(updateMotifItem(document, selected, { timeAnchor: anchor }));
+      const next = updateMotifItem(document, selected, { timeAnchor: anchor });
+      if (typing) history.replace(next); else history.push(next);
+      typing = true;
       renderItems(history.get());
       tools.refresh(history.get(), { selected, canUndo: history.canUndo(), canRedo: history.canRedo() });
       publish();
@@ -133,12 +146,13 @@ export function mountMovementEditor(host, options) {
     commit((document) => loadMotif({ ...document, completeness: completeness.value }));
   });
 
-  tools = mountMovementTools(query(".motif-tools-host"), {
+  tools = mountPhraseTools({ actions: query(".motif-actions-host"), files: query(".motif-tools-host") }, {
+    symbols: options.palette ? MOTIF_SYMBOL_IDS.map((id) => ({ id, label: symbolLabel(id) })) : [],
+    showTeachingView: options.palette === true,
     getDocument: () => history.get(),
     isValid: () => !invalid,
-    onError: (error) => publish(error),
     onImport(document) { if (destroyed) return; history.push(document); selected = document.items.length > 1 ? 1 : 0; render(); publish(); },
-    onAction(action) {
+    onAction(action, chosen) {
       if (action === "undo" || action === "redo") {
         const identity = history.get().items[selected]?.id;
         const restored = history[action]();
@@ -147,7 +161,7 @@ export function mountMovementEditor(host, options) {
         render(); publish(); return;
       }
       if (invalid) { time.focus(); return; }
-      if (action === "add") commit((document) => { const next = appendMotifItem(document, crypto.randomUUID()); selected = next.items.length - 1; return next; });
+      if (action === "add") commit((document) => { const next = appendMotifItem(document, crypto.randomUUID(), chosen); selected = next.items.length - 1; return next; });
       if (action === "remove") commit((document) => removeMotifItem(document, selected));
       if (action === "earlier" || action === "later") commit((document) => {
         const item = document.items[selected];
@@ -160,6 +174,6 @@ export function mountMovementEditor(host, options) {
   return {
     getDocument: () => history.get(),
     setDocument(document) { history.reset(document); selected = document.items.length > 1 ? 1 : 0; render(); },
-    destroy() { destroyed = true; tools.destroy(); host.replaceChildren(); host.classList.remove("movement-editor"); },
+    destroy() { destroyed = true; tools.destroy(); host.replaceChildren(); host.classList.remove("phrase-editor"); },
   };
 }

@@ -26,9 +26,14 @@ export function assertRole(value: unknown): asserts value is Role {
   }
 }
 
+/** Reports whether a value belongs to the closed track-type union. */
+export function isTrackType(value: unknown): value is TrackType {
+  return typeof value === "string" && TRACK_TYPES.has(value);
+}
+
 /** Rejects values outside the closed track-type union. */
 export function assertTrackType(value: unknown): asserts value is TrackType {
-  if (typeof value !== "string" || !TRACK_TYPES.has(value)) throw new Error("track type must be supported");
+  if (!isTrackType(value)) throw new Error("track type must be supported");
 }
 
 /** Rejects optional text that is not a bounded string. */

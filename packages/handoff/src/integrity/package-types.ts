@@ -18,6 +18,7 @@ export type WorkRecordPackageManifest = {
   profile: string;
   workRecordId: string;
   title: string;
+  revision?: number;
   createdAt: string;
   preferredTakeId: string | null;
   tracks: {
@@ -26,7 +27,9 @@ export type WorkRecordPackageManifest = {
     label?: string;
     ref?: string;
   }[];
-  takes: { id: string; label?: string; mediaPath?: string }[];
+  takes: { id: string; label?: string; mediaPath?: string; contentType?: string; sha256?: string; byteSize?: number }[];
+  /** Evidence inventory with recorded integrity hashes; the files themselves are not embedded. */
+  artifacts: { id: string; name: string; mediaType?: string; contentUrl?: string; sha256?: string }[];
   consentSummary: {
     allTagged: boolean;
     purposes: string[];
@@ -42,7 +45,7 @@ export type WorkRecordPackageManifest = {
  * convenience manifest (profile, tracks, takes, consent, mvei/music refs).
  */
 export type RoCrateMetadata = {
-  "@context": string;
+  "@context": [string, Record<string, string>];
   "@graph": Record<string, unknown>[];
 };
 

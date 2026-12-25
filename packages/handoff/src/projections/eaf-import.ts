@@ -31,15 +31,6 @@ export interface ImportRegionsResult {
   warnings: ImportWarning[];
 }
 
-/** Parse region/comment tier ids from EAF for smoke checks. */
-export function parseEafTierIds(eafXml: string): string[] {
-  const ids: string[] = [];
-  const tierPattern = /TIER_ID="([^"]+)"/g;
-  let match: RegExpExecArray | null;
-  while ((match = tierPattern.exec(eafXml))) ids.push(match[1]!);
-  return ids;
-}
-
 const XML_ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
 
 /** Single-pass entity decode so `&amp;lt;` stays `&lt;`; invalid code points stay literal. */
@@ -149,20 +140,22 @@ function parseTierAnnotation(
   rawValue: string,
   tierId: string,
   context: TierParseContext,
-): ParsedAnnotation {
+): ParsedAnnotation | undefined {
   context.annotationCount.value += 1;
   if (context.annotationCount.value > MAX_EAF_ANNOTATIONS) {
     throw inputLimitError("EAF", `annotations (${MAX_EAF_ANNOTATIONS})`);
   }
   const [id, firstSlot, secondSlot] = [match[1]!, match[2]!, match[3]!];
   const value = decodeXml(rawValue);
-  if (!context.slots.has(firstSlot) || !context.slots.has(secondSlot)) {
+  const [startMs, endMs] = [context.slots.get(firstSlot), context.slots.get(secondSlot)];
+  if (startMs === undefined || endMs === undefined) {
     pushWarning(
       context.warnings,
       "MISSING_TIME_SLOT",
-      "annotation references unknown TIME_SLOT",
+      `annotation on tier "${tierId}" dropped: its TIME_SLOT is missing or has no TIME_VALUE`,
       id,
     );
+    return undefined;
   }
   if (!value.trim()) {
     pushWarning(
@@ -174,8 +167,8 @@ function parseTierAnnotation(
   }
   return {
     id,
-    startMs: context.slots.get(firstSlot) ?? 0,
-    endMs: context.slots.get(secondSlot) ?? 0,
+    startMs,
+    endMs,
     value,
   };
 }
@@ -185,6 +178,7 @@ function tierParser(context: TierParseContext) {
     const tierContent = findTierContent(context.eafXml, tierId);
     if (tierContent === undefined) return [];
     const annotations: ParsedAnnotation[] = [];
+    let parsed = 0;
     const closing = "</ANNOTATION_VALUE>";
     // Bounded quantifiers: an unclosed tag must not rescan the rest of the tier from every start.
     const annotationPattern =
@@ -201,7 +195,13 @@ function tierParser(context: TierParseContext) {
       }
       const rawValue = tierContent.slice(annotationPattern.lastIndex, close);
       annotationPattern.lastIndex = close + closing.length;
-      annotations.push(parseTierAnnotation(match, rawValue, tierId, context));
+      parsed += 1;
+      const annotation = parseTierAnnotation(match, rawValue, tierId, context);
+      if (annotation) annotations.push(annotation);
+    }
+    const declared = tierContent.match(/<(?:ALIGNABLE|REF)_ANNOTATION\b/g)?.length ?? 0;
+    if (declared > parsed) {
+      pushWarning(context.warnings, "UNSUPPORTED_EAF_ANNOTATION", `${declared - parsed} annotation(s) on tier "${tierId}" use an unsupported form and were skipped`, tierId);
     }
     return annotations;
   };
@@ -224,6 +224,8 @@ function collectEafPreflight(
     slots.set(match[1]!, Number(match[2]));
   }
 
+  const unquoted = eafXml.match(/\bTIER_ID\s*=\s*'/g)?.length ?? 0;
+  if (unquoted) pushWarning(warnings, "UNKNOWN_TIER", `${unquoted} tier(s) with single-quoted attributes were not read`);
   const tierPattern = /TIER_ID="([^"]+)"/g;
   let tierCount = 0;
   while ((match = tierPattern.exec(eafXml))) {
@@ -381,36 +383,42 @@ function overlappingRegionIndexes(
   return result;
 }
 
-function parseCommentValue(value: string): { authorId: string; body: string } {
-  const colon = value.indexOf(":");
-  const authorId =
-    colon >= 0 ? value.slice(0, colon).trim() || "imported" : "imported";
-  return {
-    authorId,
-    body: colon >= 0 ? value.slice(colon + 1).trim() : value,
-  };
+/** Only this project's own exporter writes "author: body"; a colon in partner text is just text. */
+const OWN_EXPORT_AUTHOR = /<ANNOTATION_DOCUMENT\s[^>]*\bAUTHOR="practice-relay-interop"/;
+
+function parseCommentValue(value: string, ownExport: boolean): { authorId: string; body: string } {
+  const separator = ownExport ? value.indexOf(": ") : -1;
+  return separator > 0
+    ? { authorId: value.slice(0, separator), body: value.slice(separator + 2).trim() }
+    : { authorId: "imported", body: value.trim() };
 }
 
 function projectEafComments(
   commentAnnotations: ParsedAnnotation[],
   regions: ImportRegionsResult["regions"],
   warnings: ImportWarning[],
+  ownExport: boolean,
 ): ImportRegionsResult["comments"] {
-  const exactRegions = new Map<string, (typeof regions)[number]>();
+  const exactRegions = new Map<string, { region: (typeof regions)[number]; ambiguous: boolean }>();
   for (const region of regions) {
     const interval = `${region.startMs}:${region.endMs}`;
-    if (!exactRegions.has(interval)) exactRegions.set(interval, region);
+    const known = exactRegions.get(interval);
+    if (known) known.ambiguous = true;
+    else exactRegions.set(interval, { region, ambiguous: false });
   }
   const overlaps = overlappingRegionIndexes(regions, commentAnnotations);
   return commentAnnotations.flatMap((comment, originalIndex) => {
     if (!comment.value.trim()) return [];
-    const { authorId, body } = parseCommentValue(comment.value);
+    const { authorId, body } = parseCommentValue(comment.value, ownExport);
     const exact = exactRegions.get(`${comment.startMs}:${comment.endMs}`);
     const overlapIndex = overlaps.get(originalIndex);
-    const region = exact ?? (overlapIndex === undefined ? undefined : regions.at(overlapIndex));
+    const region = exact?.region ?? (overlapIndex === undefined ? undefined : regions.at(overlapIndex));
     if (!region) {
       pushWarning(warnings, "ORPHAN_COMMENT", "comment has no matching region; comment dropped", comment.id);
       return [];
+    }
+    if (exact?.ambiguous) {
+      pushWarning(warnings, "AMBIGUOUS_COMMENT_REGION", `several regions share this interval; comment attached to "${region.id}"`, comment.id);
     }
     return [{ id: comment.id, regionId: region.id, authorId, body, resolved: false }];
   });
@@ -455,7 +463,7 @@ export function importEafToRecordParts(eafXml: string): ImportRegionsResult {
   });
   const regions = projectEafRegions(parseTier("regions"), warnings);
   const commentAnnotations = parseTier("comments");
-  const comments = projectEafComments(commentAnnotations, regions, warnings);
+  const comments = projectEafComments(commentAnnotations, regions, warnings, OWN_EXPORT_AUTHOR.test(eafXml.slice(0, 4096)));
   if (regions.length === 0 && comments.length === 0) {
     pushWarning(
       warnings,

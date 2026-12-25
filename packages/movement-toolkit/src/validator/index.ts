@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import AjvModule from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
+import { neutralizeTerminalScalar } from "../reference-reader/index.mjs";
 
 const Ajv = (AjvModule as unknown as { default?: typeof AjvModule }).default ?? AjvModule;
 
@@ -30,9 +31,15 @@ export function validateMveiDocument(filePath: string): ValidateResult {
     return { ok: false, message: `File not found: ${filePath}` };
   }
 
+  let text: string;
+  try {
+    text = readFileSync(filePath, "utf8");
+  } catch (e) {
+    return { ok: false, message: `Cannot read file: ${e instanceof Error ? e.message : String(e)}` };
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
+    parsed = JSON.parse(text) as unknown;
   } catch (e) {
     return { ok: false, message: `Invalid JSON: ${e instanceof Error ? e.message : String(e)}` };
   }
@@ -83,7 +90,7 @@ export function validateMveiDocument(filePath: string): ValidateResult {
       errors?: { instancePath?: string; message?: string }[] | null;
     };
     errorsText: (errors?: unknown) => string;
-  })({ allErrors: true, strict: false });
+  })({ allErrors: true, strict: false, strictNumbers: true });
   const applyFormats =
     (addFormats as unknown as { default?: (instance: unknown) => void }).default ??
     (addFormats as unknown as (instance: unknown) => void);
@@ -112,14 +119,14 @@ function main(): void {
   }
   const result = validateMveiDocument(resolve(file));
   if (!result.ok) {
-    console.error(result.message);
+    console.error(neutralizeTerminalScalar(result.message));
     process.exit(1);
   }
-  console.log(result.message);
+  console.log(neutralizeTerminalScalar(result.message));
 }
 
 // Run only as a Node CLI entry, not when imported by tests.
-const entryHref = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : "";
-if (import.meta.url === entryHref) {
+const entry = process.argv[1];
+if (entry && existsSync(entry) && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
   main();
 }

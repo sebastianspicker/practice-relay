@@ -30,6 +30,7 @@ import {
   copyPrivateRegularFile,
   ensureDir,
   eventsPath,
+  exactFileExists,
   listManagedDirectory,
   managedDirectoryExists,
   readRegularFile,
@@ -95,7 +96,7 @@ export function createDurableRecordStore(opts: DurableStoreOptions): RecordStore
   };
   const readRecord = (id: string): WorkRecord | undefined => {
     const filePath = recordPath(root, id);
-    return regularFileExists(filePath)
+    return exactFileExists(filePath)
       ? parseRecordBytes(readRegularFile(filePath), filePath, id)
       : undefined;
   };
@@ -219,7 +220,9 @@ export function createDurableRecordStore(opts: DurableStoreOptions): RecordStore
     async delete(id) {
       ensureReady();
       const target = recordPath(root, id);
-      const existed = regularFileExists(target);
+      const existed = exactFileExists(target);
+      // On a case-insensitive disk this path belongs to a record with another id.
+      if (!existed && regularFileExists(target)) return false;
       const counters = readJsonCounters(root);
       commitJsonMutation(root, {
         recordId: id,
@@ -369,9 +372,9 @@ export function createDurableRecordStore(opts: DurableStoreOptions): RecordStore
   recoverJsonMutation(root);
   recoverJsonRestore(root);
   cleanJsonTemporaries(root);
-  initializeJsonCounters(root, {
+  initializeJsonCounters(root, () => ({
     recordCount: enumerateRecords().length,
     auditEventCount: readEvents(path.join(root, "audit", "audit.jsonl")).length,
-  });
+  }));
   return store;
 }

@@ -12,6 +12,8 @@ import {
 } from "@practice-relay/record-store";
 import { createRequestContext } from "./request-context.ts";
 import { handleSystemRestoreRoute } from "./routes-system-admin.ts";
+import { publicBackup } from "./application/records.ts";
+import { handleRequestWithRuntime } from "./router.ts";
 import { createApiRuntime, type ApiRuntime } from "./runtime.ts";
 import { mockReq, mockRes } from "./test-support/http-mocks.ts";
 
@@ -34,6 +36,38 @@ async function restoreRequest(
   assert.equal(result, "handled");
   return response;
 }
+
+test("every operations route is admin-only", async () => {
+  const runtime = createApiRuntime({ auth: createAuthService("ops-matrix-test-secret"), recordStore: createMemoryRecordStore() });
+  const token = async (user: string, password: string) => `Bearer ${(await runtime.auth.login(user, password))!.token}`;
+  const [faculty, admin] = [await token("teacher-1", "teach"), await token("ops-1", "ops")];
+  for (const [method, url] of [["GET", "/ops/audit"], ["GET", "/ops/backups"], ["POST", "/ops/backup"], ["POST", "/ops/restore"]] as const) {
+    const status = async (authorization?: string) => {
+      const response = mockRes();
+      await handleRequestWithRuntime(runtime, mockReq(url, method, method === "POST" ? {} : undefined, authorization ? { authorization } : {}), response as unknown as ServerResponse);
+      return response.statusCode;
+    };
+    assert.deepEqual([await status(), await status(faculty)], [401, 403], url);
+    if (method === "GET") assert.equal(await status(admin), 200, url);
+  }
+});
+
+test("a filesystem fault during restore is a logged 500 without host paths", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "practice-relay-restore-fault-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const previousLabOps = process.env.PRACTICE_RELAY_LAB_OPS;
+  process.env.PRACTICE_RELAY_LAB_OPS = "1";
+  t.after(() => { if (previousLabOps === undefined) delete process.env.PRACTICE_RELAY_LAB_OPS; else process.env.PRACTICE_RELAY_LAB_OPS = previousLabOps; });
+  const durable = createDurableRecordStore({ rootDir: root });
+  const { backupId } = (await durable.backup()) as unknown as { backupId?: string };
+  const id = backupId ?? (await durable.listBackups()).map(publicBackup)[0]!.backupId;
+  durable.restoreFromBackup = async () => { throw Object.assign(new Error("ENOSPC: no space left, write '/srv/x'"), { code: "ENOSPC" }); };
+  const runtime = createApiRuntime({ auth: createAuthService("restore-fault-secret"), recordStore: durable });
+  const session = await runtime.auth.login("ops-1", "ops");
+  const response = await restoreRequest(runtime, { backupId: id }, `Bearer ${session!.token}`);
+  assert.equal(response.statusCode, 500);
+  assert.doesNotMatch(response.body, /srv|ENOSPC/);
+});
 
 test("system restore preserves gate ordering and validates backup IDs before restore", async () => {
   const root = mkdtempSync(path.join(tmpdir(), "practice-relay-system-admin-"));

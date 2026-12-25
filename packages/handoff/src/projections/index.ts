@@ -24,6 +24,7 @@ export type ExportOmittedField =
   | "usePolicies" | "provenance" | "snapshots"
   | "spine.schemaVersion" | "spine.mode" | "spine.durationMs" | "spine.markers"
   | "spine.meter" | "spine.regions[].id" | "spine.regions[].endMs"
+  | "spine.regions[] sub-millisecond times" | "comments[].regionId" | "tracks[].label"
   | "tracks[].id" | "tracks[non-cue]" | "tracks[non-music]"
   | "comments[].id" | "comments[].trackId" | "comments[].resolved"
   | "comments[].createdAt";
@@ -42,21 +43,7 @@ import {
 } from "@practice-relay/work-record";
 import {
   projectOscBundle as buildOscMessages,
-  type OscMessage,
 } from "./osc-bridge.js";
-
-/** Request to export a WorkRecord into an external format. */
-export interface ExportRequest {
-  workRecordId: string;
-  format: ExportFormat;
-}
-
-/**
- * Human-readable description of an export request (logging / UI).
- */
-export function describeExport(req: ExportRequest): string {
-  return `export ${req.workRecordId} as ${req.format}`;
-}
 
 /** Serialized external-format projection returned by an exporter. */
 export interface ExportResult {
@@ -73,7 +60,7 @@ const EXPORT_LOSSES: Readonly<Record<ExportFormat, ExportLoss>> = {
     message: "OTIO omits WorkRecord governance, people, artifacts, process, and policy fields.",
     omittedFields: [
       "schemaVersion", "profile", "revision", "members", "actors",
-      "representedSubjects", "takes", "comments", "versions",
+      "representedSubjects", "takeIds", "takes", "comments", "versions",
       "usePolicySnapshots", "movementCapability", "artifacts", "relations",
       "iterations", "annotations", "views", "usePolicies", "provenance", "snapshots",
       "spine.schemaVersion", "spine.mode", "spine.markers", "spine.meter",
@@ -89,7 +76,8 @@ const EXPORT_LOSSES: Readonly<Record<ExportFormat, ExportLoss>> = {
       "versions", "usePolicySnapshots", "movementCapability", "artifacts", "relations",
       "iterations", "annotations", "views", "usePolicies", "provenance", "snapshots",
       "spine.schemaVersion", "spine.mode", "spine.durationMs", "spine.markers",
-      "spine.meter", "spine.regions[].id", "comments[].id", "comments[].trackId",
+      "spine.meter", "spine.regions[].id",
+      "spine.regions[] sub-millisecond times", "comments[].id", "comments[].regionId", "comments[].trackId",
       "comments[].resolved", "comments[].createdAt",
     ],
   },
@@ -102,7 +90,7 @@ const EXPORT_LOSSES: Readonly<Record<ExportFormat, ExportLoss>> = {
       "versions", "usePolicySnapshots", "movementCapability", "artifacts", "relations",
       "iterations", "annotations", "views", "usePolicies", "provenance", "snapshots",
       "spine.schemaVersion", "spine.mode", "spine.durationMs", "spine.markers",
-      "spine.meter", "spine.regions[].endMs", "tracks[non-cue]",
+      "spine.meter", "spine.regions[].endMs", "tracks[non-cue]", "tracks[].label",
     ],
   },
   "musicxml-ref": {
@@ -130,7 +118,12 @@ function regionsOf(record: WorkRecord) {
 
 /** OTIO-like timeline JSON (OpenTimelineIO conceptual subset, OTIO 0.17 style). */
 function projectOtioJson(record: WorkRecord): ExportResult {
-  const duration = record.spine.durationMs;
+  // Records created in the product carry no spine duration, so the last known time stands in for it.
+  const duration = Math.max(
+    record.spine.durationMs,
+    ...regionsOf(record).map((region) => region.endMs),
+    ...(record.spine.markers ?? []).map((marker) => marker.tMs),
+  );
   const tracks = record.tracks.map((t) => ({
     OTIO_SCHEMA: "Track.1",
     name: t.label ?? t.id,
@@ -204,30 +197,20 @@ function projectOtioJson(record: WorkRecord): ExportResult {
 function projectEaf(record: WorkRecord): ExportResult {
   const regions = regionsOf(record);
   const comments = record.comments;
-  const timeSlots: string[] = [];
+  // EAF times are whole milliseconds; rounding outwards keeps every region longer than zero.
+  const timeSlots = new Set<number>();
   const slotId = (ms: number) => {
-    const id = `ts${ms}`;
-    if (!timeSlots.includes(id)) timeSlots.push(id);
-    return id;
+    timeSlots.add(ms);
+    return `ts${ms}`;
   };
-
-  for (const r of regions) {
-    slotId(r.startMs);
-    slotId(r.endMs);
-  }
-
-  const slotXml = [...new Set(timeSlots)]
-    .map((id) => {
-      const ms = Number(id.replace(/^ts/, ""));
-      return `    <TIME_SLOT TIME_SLOT_ID="${id}" TIME_VALUE="${ms}"/>`;
-    })
-    .join("\n");
+  const startSlot = (ms: number) => slotId(Math.floor(ms));
+  const endSlot = (ms: number) => slotId(Math.ceil(ms));
 
   const regionAnns = regions
     .map((r, i) => {
       const aid = `a-reg-${i}`;
       return `    <ANNOTATION>
-      <ALIGNABLE_ANNOTATION ANNOTATION_ID="${aid}" TIME_SLOT_REF1="${slotId(r.startMs)}" TIME_SLOT_REF2="${slotId(r.endMs)}">
+      <ALIGNABLE_ANNOTATION ANNOTATION_ID="${aid}" TIME_SLOT_REF1="${startSlot(r.startMs)}" TIME_SLOT_REF2="${endSlot(r.endMs)}">
         <ANNOTATION_VALUE>${escapeXml(r.label ?? r.id)}</ANNOTATION_VALUE>
       </ALIGNABLE_ANNOTATION>
     </ANNOTATION>`;
@@ -240,11 +223,16 @@ function projectEaf(record: WorkRecord): ExportResult {
       const start = reg?.startMs ?? 0;
       const end = reg?.endMs ?? start + 1;
       return `    <ANNOTATION>
-      <ALIGNABLE_ANNOTATION ANNOTATION_ID="a-cmt-${i}" TIME_SLOT_REF1="${slotId(start)}" TIME_SLOT_REF2="${slotId(end)}">
+      <ALIGNABLE_ANNOTATION ANNOTATION_ID="a-cmt-${i}" TIME_SLOT_REF1="${startSlot(start)}" TIME_SLOT_REF2="${endSlot(end)}">
         <ANNOTATION_VALUE>${escapeXml(`${c.authorId}: ${c.body}`)}</ANNOTATION_VALUE>
       </ALIGNABLE_ANNOTATION>
     </ANNOTATION>`;
     })
+    .join("\n");
+
+  const slotXml = [...timeSlots]
+    .sort((left, right) => left - right)
+    .map((ms) => `    <TIME_SLOT TIME_SLOT_ID="ts${ms}" TIME_VALUE="${ms}"/>`)
     .join("\n");
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
@@ -351,7 +339,6 @@ export function exportRecord(
 
 export {
   importEafToRecordParts,
-  parseEafTierIds,
   type ImportRegionsResult,
 } from "./eaf-import.js";
 export {
@@ -367,50 +354,10 @@ export {
 // Re-export OSC thin-adapter surface (document projection, not a runtime).
 export {
   projectOscBundle,
-  toOssianHint,
-  toMaxDict,
   type OscMessage,
   type OscProjectionOptions,
   type OscUdpPayload,
-  type OssianHint,
-  type MaxDictPatch,
 } from "./osc-bridge.js";
-
-/**
- * OSC deep-link projection: multi-asset document cues, not a show-control runtime.
- * Address scheme: /practice-relay/{recordId}/region | /track | /preferred_take
- */
-export function buildOscDeepLinkProjection(record: WorkRecord): {
-  kind: "practice-relay-osc-deep-link";
-  schemaVersion: "0.4.0";
-  note: string;
-  endpoints: Array<{ address: string; description: string }>;
-  cues: OscMessage[];
-} {
-  const canonical = parseWorkRecord(record);
-  assertExportApproved(canonical, { mode: "record-release" });
-  return {
-    kind: "practice-relay-osc-deep-link",
-    schemaVersion: "0.4.0",
-    note:
-      "WorkRecord OSC projection for federation with ossia, Max, or QLab. Practice Relay is not the runtime.",
-    endpoints: [
-      {
-        address: `/practice-relay/${canonical.id}/region`,
-        description: "Fire region marker by id",
-      },
-      {
-        address: `/practice-relay/${canonical.id}/track`,
-        description: "Announce track presence (media_cues/control)",
-      },
-      {
-        address: `/practice-relay/${canonical.id}/preferred_take`,
-        description: "Preferred take id for critique",
-      },
-    ],
-    cues: buildOscMessages(canonical),
-  };
-}
 
 /** Escape values interpolated into XML element content or attributes. */
 function escapeXml(s: string): string {

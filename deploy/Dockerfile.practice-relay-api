@@ -31,7 +31,11 @@ ENV PORT=8787
 EXPOSE 8787
 
 COPY deploy/docker-entrypoint-practice-relay-api.sh /usr/local/bin/docker-entrypoint-practice-relay-api.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint-practice-relay-api.sh
+# New named volumes inherit this ownership; deploy/README.md covers existing ones.
+RUN chmod 0755 /usr/local/bin/docker-entrypoint-practice-relay-api.sh \
+  && install -d -o node -g node -m 0700 /var/lib/practice-relay/data /var/lib/practice-relay/media
+
+USER node
 
 ENTRYPOINT ["docker-entrypoint-practice-relay-api.sh"]
 CMD ["node", "dist/index.mjs"]

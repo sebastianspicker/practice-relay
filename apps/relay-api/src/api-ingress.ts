@@ -3,11 +3,14 @@
  * Why: the lab API must not expose authenticated routes to arbitrary browser origins.
  */
 import type { IncomingMessage } from "node:http";
+import { isIP } from "node:net";
 
 /** Exact origin and Host names accepted by the API ingress boundary. */
 export type ApiIngressPolicy = {
   allowedOrigins: ReadonlySet<string>;
   allowedHosts: ReadonlySet<string>;
+  /** Peer address whose X-Forwarded-For header identifies the client for rate limits. */
+  trustedProxy?: string;
 };
 
 /** Result of checking browser and Host metadata before routing a request. */
@@ -46,6 +49,13 @@ function normalizedHost(value: string): string {
   return candidate;
 }
 
+function trustedProxyAddress(value: string | undefined): string | undefined {
+  const address = value?.trim();
+  if (!address) return undefined;
+  if (isIP(address) === 0) throw new Error("PRACTICE_RELAY_TRUSTED_PROXY must be one IP address");
+  return address;
+}
+
 function headerValue(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) return value.at(0);
   if (value === undefined) return undefined;
@@ -69,7 +79,9 @@ function loopbackHost(host: string): boolean {
 export function resolveApiIngressPolicy(
   env: NodeJS.ProcessEnv = process.env,
 ): ApiIngressPolicy {
+  const trustedProxy = trustedProxyAddress(env.PRACTICE_RELAY_TRUSTED_PROXY);
   return {
+    ...(trustedProxy && { trustedProxy }),
     allowedOrigins: new Set(
       csvValues(env.PRACTICE_RELAY_ALLOWED_ORIGINS).map(normalizedOrigin),
     ),

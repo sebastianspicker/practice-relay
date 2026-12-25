@@ -23,6 +23,8 @@ const LOCAL_HEADER_LENGTH = 30;
 const CENTRAL_HEADER_LENGTH = 46;
 const END_RECORD_LENGTH = 22;
 const UTF8_FLAG = 0x0800;
+/** 1980-01-01: a zero month and day is not a valid DOS date. */
+const DOS_EPOCH_DATE = 0x0021;
 
 /** Reject strings that cannot round-trip through the ZIP writer's UTF-8 encoding. */
 const hasUnpairedSurrogate = (value: string): boolean => {
@@ -113,6 +115,7 @@ const writeLocalEntry = (
   archive.writeUInt32LE(0x04034b50, offset);
   archive.writeUInt16LE(20, offset + 4);
   archive.writeUInt16LE(UTF8_FLAG, offset + 6);
+  archive.writeUInt16LE(DOS_EPOCH_DATE, offset + 12);
   archive.writeUInt32LE(entry.checksum, offset + 14);
   archive.writeUInt32LE(entry.data.length, offset + 18);
   archive.writeUInt32LE(entry.data.length, offset + 22);
@@ -132,6 +135,7 @@ const writeCentralEntry = (
   archive.writeUInt16LE(20, offset + 4);
   archive.writeUInt16LE(20, offset + 6);
   archive.writeUInt16LE(UTF8_FLAG, offset + 8);
+  archive.writeUInt16LE(DOS_EPOCH_DATE, offset + 14);
   archive.writeUInt32LE(entry.checksum, offset + 16);
   archive.writeUInt32LE(entry.data.length, offset + 20);
   archive.writeUInt32LE(entry.data.length, offset + 24);

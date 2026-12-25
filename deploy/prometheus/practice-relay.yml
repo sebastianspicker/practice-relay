@@ -5,6 +5,9 @@
 # Scrapes admin-authenticated in-process text at GET /metrics (see docs/relay/operations.md).
 # This is lab observability, not federated multi-campus HA.
 
+# The API answers 421 for unknown Host names: start it with
+# PRACTICE_RELAY_ALLOWED_HOSTS set to the target used below.
+
 scrape_configs:
   - job_name: practice-relay-api
     metrics_path: /metrics

@@ -60,8 +60,8 @@ pnpm check:all
 ```
 
 It runs `check:types`, `check:build`, `check:packages`, `check:tooling`,
-`check:contracts`, `check:docs`, `check:boundaries`, and `check:unit`, in that
-order. Use `pnpm check:release` when the public source set is in scope.
+`check:contracts`, `check:docs`, `check:boundaries`, `check:unit`, and
+`check:local`, in that order. Use `pnpm check:release` when the public source set is in scope.
 
 For an interface change, run the affected app tests, start the surface, and
 inspect it in a browser. `pnpm demo:render-html` produces portable review

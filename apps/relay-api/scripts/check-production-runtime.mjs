@@ -211,6 +211,9 @@ async function main() {
       existsSync(join(runtimeDirectory, "dist", "schemas/handoff/work-record-package.schema.json")),
       "filtered runtime is missing the canonical handoff manifest schema",
     );
+    for (const name of ["data", "src", "scripts"]) {
+      assert(!existsSync(join(runtimeDirectory, name)), `filtered runtime must not contain ${name}/`);
+    }
     assert(!existsSync(join(runtimeDirectory, "node_modules", "tsx")), "filtered runtime must not contain tsx");
     const metadata = JSON.parse(readFileSync(join(runtimeDirectory, "package.json"), "utf8"));
     assert.equal(metadata.scripts?.start, "node dist/index.mjs");

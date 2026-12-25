@@ -105,9 +105,28 @@ export function attachMusicCoTimeline(
  * Partwise scores repeat measures per part, so only the first part is counted.
  */
 export function countMusicXmlMeasures(musicxml: string): number {
-  const firstPart = /<score-timewise\b/i.test(musicxml) ? undefined : firstPartBody(musicxml);
-  const matches = (firstPart ?? musicxml).match(/<measure\b[^>]*>/gi);
-  return matches?.length ?? 0;
+  const markup = withoutComments(musicxml);
+  const firstPart = /<score-timewise\b/i.test(markup) ? undefined : firstPartBody(markup);
+  return countMeasureTags(firstPart ?? markup);
+}
+
+/** Remove XML comments with indexOf so unclosed comments stay linear. */
+function withoutComments(markup: string): string {
+  let result = "";
+  let position = 0;
+  for (;;) {
+    const open = markup.indexOf("<!--", position);
+    if (open === -1) return result + markup.slice(position);
+    result += markup.slice(position, open);
+    const close = markup.indexOf("-->", open + 4);
+    if (close === -1) return result;
+    position = close + 3;
+  }
+}
+
+/** Count exact `<measure>` tags, not `<measure-style>` and similar; `[^<>]` keeps the scan linear. */
+function countMeasureTags(markup: string): number {
+  return markup.match(/<measure(?=[\s/>])[^<>]*>/gi)?.length ?? 0;
 }
 
 /** Body of the first `<part>` element, found with indexOf so unclosed parts stay linear. */
@@ -121,8 +140,7 @@ function firstPartBody(musicxml: string): string | undefined {
 
 /** Count `<measure …>` elements in MEI markup (simple structural check). */
 export function countMeiMeasures(mei: string): number {
-  const matches = mei.match(/<measure\b[^>]*>/gi);
-  return matches?.length ?? 0;
+  return countMeasureTags(withoutComments(mei));
 }
 
 /**

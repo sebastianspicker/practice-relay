@@ -23,10 +23,14 @@ export function attachUsePolicySnapshot(record: WorkRecord, policy: UsePolicySna
   return { ...record, usePolicySnapshots: [...record.usePolicySnapshots, { ...policy }] };
 }
 
-/** Checks that every required subject (all students, else every snapshot subject) currently allows release. */
+/**
+ * Checks that every required subject (all students, else every snapshot subject) currently allows release.
+ * A current refusal from any subject blocks release, even after that subject leaves the record or changes role.
+ */
 export function hasExportableUsePolicy(record: WorkRecord): boolean {
   const latestBySubject = new Map<string, UsePolicySnapshot>();
   for (const policy of record.usePolicySnapshots) latestBySubject.set(policy.subjectId, policy);
+  if ([...latestBySubject.values()].some((policy) => policy.exportAllowed === false)) return false;
   const exportable = (subjectId: string) => {
     const policy = latestBySubject.get(subjectId);
     return Boolean(policy && policy.purposes.length > 0 && policy.exportAllowed !== false);

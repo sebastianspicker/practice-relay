@@ -9,7 +9,7 @@ export * from "./domain/evidence.ts";
 export * from "./domain/errors.ts";
 export * from "./domain/record-store.ts";
 export * from "./domain/types.ts";
-export { assertTrack } from "./domain/validation.ts";
+export { assertTrack, isTrackType } from "./domain/validation.ts";
 export { assertTake, createTake, MEDIA_SCHEMA_VERSION, type Take } from "./media/take.ts";
 export * from "./policy/export-policy.ts";
 export * from "./policy/types.ts";

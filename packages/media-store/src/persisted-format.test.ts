@@ -23,7 +23,7 @@ test("media-store migration ids and SQL hashes match the released history", asyn
     transaction: async <T>(fn: (db: unknown) => Promise<T>) => fn(database),
   };
   await migrateMediaStore(database as never);
-  assert.deepEqual(queries[1]!.values, ["practice-relay:migrate:media-store"]);
+  assert.deepEqual(queries[0]!.values, ["practice-relay:migrate:media-store"]);
   const applied = queries.filter((query) => query.text.startsWith("INSERT INTO practice_relay_migrations"));
   assert.deepEqual(applied.map((query) => query.values), MEDIA_MIGRATION_IDS.map((id) => ["media-store", id]));
   assert.deepEqual([...MEDIA_MIGRATION_IDS], ["0001_media_lifecycle"]);

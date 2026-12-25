@@ -33,53 +33,6 @@ export function attachMusicNotationTrack(record: WorkRecord, track: { id: string
   return { ...record, tracks: existing ? record.tracks.map((candidate) => candidate.id === track.id ? nextTrack : candidate) : [...record.tracks, nextTrack] };
 }
 
-/** Minimal Motif annex shape for co-timeline alignment checks. */
-export interface CoTimelineMotifLike {
-  musicCoTimeline?: {
-    musicxmlRef?: string | null;
-    meiRef?: string | null;
-    anchors?: Array<{ motifItemId: string; musicMeasure?: string; tMs?: number }>;
-  };
-}
-
-/** Validates notation tracks and Motif anchors against a record measure count. */
-export function validateRecordCoTimeline(record: WorkRecord, motif: CoTimelineMotifLike, measureCount: number): { ok: boolean; errors: string[] } {
-  const errors: string[] = [];
-  errors.push(...notationTrackErrors(record, measureCount));
-  errors.push(...coTimelineAnnexErrors(record, motif.musicCoTimeline, measureCount));
-  return { ok: errors.length === 0, errors };
-}
-
-/** Check required notation-track presence and a usable positive measure count. */
-function notationTrackErrors(record: WorkRecord, measureCount: number): string[] {
-  const errors: string[] = [];
-  if (!record.tracks.some((track) => track.type === "music_notation")) errors.push("missing music_notation track");
-  if (!record.tracks.some((track) => track.type === "movement_notation")) errors.push("missing movement_notation (MvEI Motif) track");
-  if (measureCount < 1) errors.push("measureCount must be >= 1");
-  return errors;
-}
-
-/** Check annex reference compatibility and anchor measure bounds. */
-function coTimelineAnnexErrors(record: WorkRecord, annex: CoTimelineMotifLike["musicCoTimeline"], measureCount: number): string[] {
-  const errors: string[] = [];
-  const musicRef = record.tracks.find((track) => track.type === "music_notation")?.ref;
-  if (musicRef && annex?.musicxmlRef && !matchingNotationRefs(musicRef, annex.musicxmlRef)) errors.push(`music_notation ref (${musicRef}) does not align with musicCoTimeline.musicxmlRef (${annex.musicxmlRef})`);
-  for (const anchor of annex?.anchors ?? []) if (!validMusicMeasure(anchor.musicMeasure, measureCount)) errors.push(`anchor ${anchor.motifItemId}: musicMeasure ${anchor.musicMeasure} out of range 1..${measureCount}`);
-  return errors;
-}
-
-/** Treat equal or suffix-equivalent music references as the same linked score. */
-function matchingNotationRefs(left: string, right: string): boolean {
-  return left === right || left.endsWith(right) || right.endsWith(left);
-}
-
-/** Accept omitted anchors and finite, 1-based in-range music measure numbers. */
-function validMusicMeasure(value: string | undefined, measureCount: number): boolean {
-  if (value == null || value === "") return true;
-  const measure = Number(value);
-  return Number.isFinite(measure) && measure >= 1 && measure <= measureCount;
-}
-
 /** Media track types that analysis plugins must never overwrite. */
 export const MEDIA_TRACK_TYPES: ReadonlySet<TrackType> = new Set<TrackType>(["audio", "video", "music_notation", "movement_annotation", "movement_notation", "media_cues"]);
 

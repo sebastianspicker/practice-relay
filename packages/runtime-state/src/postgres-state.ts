@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "@practice-relay/database";
 import { requireRuntimeStateMigrations } from "./migrations.js";
 import {
+  LtiCapacityError,
   DEFAULT_LTI_TTL_MS,
   DEFAULT_MAX_PENDING_LTI,
   MAX_TRACKED_LOGIN_KEYS,
@@ -90,7 +91,8 @@ export function createPostgresRuntimeState(options: PostgresRuntimeStateOptions)
   const database = options.database;
   const tenant = resolveTenantId(options.tenantId);
   let migrationCheck: Promise<void> | undefined;
-  const ready = (): Promise<void> => migrationCheck ??= requireRuntimeStateMigrations(database);
+  const ready = (): Promise<void> => migrationCheck ??= requireRuntimeStateMigrations(database)
+    .catch((error: unknown) => { migrationCheck = undefined; throw error; });
 
   return {
     async beginLogin(input) {
@@ -203,17 +205,7 @@ export function createPostgresRuntimeState(options: PostgresRuntimeStateOptions)
             `SELECT count(*) AS count FROM practice_relay_lti_launches WHERE tenant_id = $1`,
             [tenant],
           );
-          const overflow = Number(count.rows[0]?.count ?? 0) - maxPending + 1;
-          if (overflow > 0) {
-            await tx.query(
-              `DELETE FROM practice_relay_lti_launches
-               WHERE tenant_id = $1 AND state IN (
-                 SELECT state FROM practice_relay_lti_launches
-                 WHERE tenant_id = $1 ORDER BY created_at, state LIMIT $2
-               )`,
-              [tenant, overflow],
-            );
-          }
+          if (Number(count.rows[0]?.count ?? 0) >= maxPending) throw new LtiCapacityError();
         }
         await tx.query(
           `INSERT INTO practice_relay_lti_launches

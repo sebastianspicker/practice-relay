@@ -103,6 +103,7 @@ test("an immutable media object conflict reaching the router answers 409 with th
   const objectStore = createS3CompatibleObjectStore({
     endpoint: "https://objects.example.test", bucket: "practice-relay", accessKey: "access", secretKey: "secret",
     fetchImpl: async (_url, init) => {
+      if (init?.method === "HEAD") return new Response(null, { status: 200 });
       for await (const _chunk of init?.body as unknown as AsyncIterable<Uint8Array>) { /* drain */ }
       return new Response(null, { status: 412 });
     },

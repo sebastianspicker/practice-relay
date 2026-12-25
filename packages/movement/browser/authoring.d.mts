@@ -23,6 +23,7 @@ export function createMotifHistory(initial: MotifDocument, limit?: number): {
   canUndo(): boolean;
   canRedo(): boolean;
   push(next: MotifDocument): MotifDocument;
+  replace(next: MotifDocument): MotifDocument;
   undo(): MotifDocument;
   redo(): MotifDocument;
   reset(next: MotifDocument): MotifDocument;

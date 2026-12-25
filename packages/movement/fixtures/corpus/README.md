@@ -42,6 +42,6 @@ When serving the corpus publicly (schema site or static host):
 
 ## Integrity gate
 
-`pnpm check:contracts` at the repository root validates every schema-backed
-fixture listed in `scripts/validate-schemas.ts` and enforces a corpus count of at
+`pnpm check:contracts` at the repository root validates every
+fixture listed in `index.json` and enforces a corpus count of at
 least 3. Keep `index.json` in sync when adding files.

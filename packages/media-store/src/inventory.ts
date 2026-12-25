@@ -1,6 +1,6 @@
 /** Read-only validation and transactional import of legacy filesystem media metadata. */
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, type Dirent } from "node:fs";
 import { lstat, readdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { Database } from "@practice-relay/database";
@@ -53,14 +53,55 @@ export function validateMediaInventory(value: unknown): MediaInventory {
 // Temporaries from media-safety writers (`.<uuid>.tmp`, `.<uuid>.delete`, `<name>.<uuid>.tmp`) left by a crash.
 const INTERRUPTED_TEMPORARY = /(?:^|\.)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:tmp|delete)$/u;
 
-/** Scan and hash existing sidecar metadata without changing the source tree. */
+/** Read attached and retained objects from the store's own state file. */
+async function stateEntries(root: string): Promise<MediaInventoryEntry[]> {
+  const raw = await readFile(path.join(root, "__media-state.json"), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (raw === undefined) return [];
+  const state = JSON.parse(raw) as { version?: unknown; metas?: unknown };
+  if (state.version !== 1 || !Array.isArray(state.metas)) throw new Error("invalid filesystem media state");
+  const entries: MediaInventoryEntry[] = [];
+  for (const item of state.metas) {
+    const meta = parseMediaMeta(JSON.stringify(item));
+    if (!meta) throw new Error("invalid filesystem media state entry");
+    const pending = Boolean((item as MediaBlobMeta).cleanupPending);
+    const blob = await lstat(path.join(root, meta.storageKey)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" && pending) return undefined;
+      throw error;
+    });
+    if (!blob) continue;
+    if (!blob.isFile()) throw new Error("inventory media paths must be regular files");
+    const actual = await hashFile(path.join(root, meta.storageKey));
+    if (actual.byteSize !== meta.byteSize) throw new MediaIntegrityError("byteSize");
+    if (actual.sha256 !== meta.sha256) throw new MediaIntegrityError("sha256");
+    entries.push({ ...meta, state: pending ? "cleanup_pending" : "attached", cleanupPending: pending });
+  }
+  return entries;
+}
+
+/**
+ * Scan and hash stored media without changing the source tree.
+ * Without `knownStorageKeys` the store's state file is included, which gives the complete
+ * inventory a migration needs; callers that already track objects pass their keys instead.
+ * `onFinderFile` lets startup skip regular files named exactly `.DS_Store`, which macOS adds;
+ * without it, and for every other unknown entry, the scan fails.
+ */
 export async function scanFilesystemMediaInventory(
   rootDir: string,
-  options: { knownStorageKeys?: ReadonlySet<string> } = {},
+  options: { knownStorageKeys?: ReadonlySet<string>; onFinderFile?: (relativePath: string) => void } = {},
 ): Promise<MediaInventory> {
   const root = await realpath(path.resolve(rootDir));
-  const entries: MediaInventoryEntry[] = [];
+  const entries: MediaInventoryEntry[] = options.knownStorageKeys ? [] : await stateEntries(root);
+  const known = options.knownStorageKeys ?? new Set(entries.map((entry) => entry.storageKey));
+  const skipped = (entry: Dirent, relativePath: string): boolean => {
+    if (!options.onFinderFile || entry.name !== ".DS_Store" || !entry.isFile()) return false;
+    options.onFinderFile(relativePath);
+    return true;
+  };
   for (const recordDir of await readdir(root, { withFileTypes: true })) {
+    if (skipped(recordDir, recordDir.name)) continue;
     if (recordDir.name === ".staging" && recordDir.isDirectory() && !recordDir.isSymbolicLink()) continue;
     if (recordDir.name === "__media-state.json" && recordDir.isFile() && !recordDir.isSymbolicLink()) continue;
     if (recordDir.isFile() && INTERRUPTED_TEMPORARY.test(recordDir.name)) continue;
@@ -70,18 +111,20 @@ export async function scanFilesystemMediaInventory(
     const files = await readdir(directory, { withFileTypes: true });
     const names = new Set(files.map((file) => file.name));
     for (const file of files) {
+      if (skipped(file, `${recordDir.name}/${file.name}`)) continue;
       if (!file.isFile() || file.isSymbolicLink()) throw new Error(`unsupported media inventory entry: ${recordDir.name}/${file.name}`);
       if (INTERRUPTED_TEMPORARY.test(file.name)) continue;
       if (!file.name.endsWith(".meta.json")) {
         const storageKey = `${recordDir.name}/${file.name}`;
         const hasSidecar = names.has(`${file.name}.meta.json`);
-        if (!hasSidecar && !options.knownStorageKeys?.has(storageKey)) {
+        if (!hasSidecar && !known.has(storageKey)) {
           throw new Error(`media object has no metadata: ${storageKey}`);
         }
         continue;
       }
       const storageKey = `${recordDir.name}/${file.name.slice(0, -".meta.json".length)}`;
       assertSafeStorageKey(storageKey);
+      if (!options.knownStorageKeys && known.has(storageKey)) continue;
       const metaPath = path.join(directory, file.name);
       const blobPath = path.join(root, storageKey);
       if (!isWithinRoot(root, blobPath)) throw new Error("inventory path escapes media root");
@@ -97,29 +140,6 @@ export async function scanFilesystemMediaInventory(
     }
   }
   return validateMediaInventory({ version: 1, entries });
-}
-
-/** Import validated metadata using the caller's transaction-bound database. */
-export async function importMediaInventory(options: { database: Database; inventory: MediaInventory; tenantId?: string }): Promise<number> {
-  const inventory = validateMediaInventory(options.inventory);
-  const tenant = options.tenantId ?? "default";
-  let imported = 0;
-  for (const entry of inventory.entries) {
-    const result = await options.database.query(`INSERT INTO practice_relay_media_objects
-      (tenant_id,storage_key,record_id,take_id,content_type,original_name,byte_size,sha256,state,created_at)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (tenant_id,storage_key) DO NOTHING`,
-      [tenant,entry.storageKey,entry.recordId,entry.takeId,entry.contentType,entry.originalName ?? null,entry.byteSize,entry.sha256,entry.state,entry.createdAt]);
-    if (result.rowCount === 1) imported += 1;
-    else {
-      const existing = await options.database.query<{ record_id:string;take_id:string;byte_size:string;sha256:string }>("SELECT record_id,take_id,byte_size::text,sha256 FROM practice_relay_media_objects WHERE tenant_id=$1 AND storage_key=$2",[tenant,entry.storageKey]);
-      const row = existing.rows[0];
-      if (!row || row.record_id !== entry.recordId || row.take_id !== entry.takeId || Number(row.byte_size) !== entry.byteSize || row.sha256 !== entry.sha256) throw new Error(`conflicting media inventory entry: ${entry.storageKey}`);
-    }
-    if (entry.state === "cleanup_pending") await options.database.query(`INSERT INTO practice_relay_media_cleanup_jobs
-      (tenant_id,storage_key,record_id,take_id,content_type,byte_size,sha256,ready_at) VALUES ($1,$2,$3,$4,$5,$6,$7,clock_timestamp()) ON CONFLICT DO NOTHING`,
-      [tenant,entry.storageKey,entry.recordId,entry.takeId,entry.contentType,entry.byteSize,entry.sha256]);
-  }
-  return imported;
 }
 
 /** Import a caller-verified snapshot inside the caller's record migration transaction. */

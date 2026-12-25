@@ -228,6 +228,8 @@ export function processOidcLoginInitiation(
     platformAuthUrl?: string;
     expectedClientId?: string;
     expectedIssuer?: string;
+    /** Registered deployment id; other deployments of the same client are rejected. */
+    expectedDeploymentId?: string;
     /** Registered tool redirect URI used in the authorization request. */
     redirectUri?: string;
     /** Registered target-link URI required from the platform initiation. */
