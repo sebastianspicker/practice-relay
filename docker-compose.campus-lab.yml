@@ -23,7 +23,7 @@ name: practice-relay-campus-lab
 
 services:
   practice-relay-api:
-    image: node:24-bookworm-slim
+    image: node:26-bookworm-slim
     working_dir: /workspace
     volumes:
       # Read-only sources; dependencies and build output stay inside the container.
@@ -122,7 +122,7 @@ services:
       start_period: 60s
 
   mock-lms:
-    image: node:24-bookworm-slim
+    image: node:26-bookworm-slim
     working_dir: /workspace
     volumes:
       # Read-only sources; dependencies and build output stay inside the container.
