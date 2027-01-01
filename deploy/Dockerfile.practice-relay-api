@@ -2,7 +2,7 @@
 # The runtime is emitted JavaScript, not tsx. No MinIO client binary is required.
 # Does not claim multi-campus HA.
 
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
@@ -20,7 +20,7 @@ RUN pnpm install --frozen-lockfile --filter @practice-relay/relay-api...
 RUN pnpm --filter @practice-relay/relay-api run build \
   && pnpm --filter @practice-relay/relay-api deploy --prod /opt/practice-relay-api
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 
 WORKDIR /app
 
